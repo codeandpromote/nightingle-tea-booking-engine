@@ -339,6 +339,21 @@ export async function POST(req: NextRequest) {
         return { estate, roomCategory: newRc };
       }
 
+      if (type === 'MARK_NOTIFICATION_READ') {
+        const notifId = String(body.notificationId || '');
+        const notif = draft.adminNotifications.find((n) => n.id === notifId);
+        if (!notif) throw new Error('Notification not found.');
+        notif.isRead = true;
+        return { notification: notif };
+      }
+
+      if (type === 'MARK_ALL_NOTIFICATIONS_READ') {
+        for (const n of draft.adminNotifications) {
+          n.isRead = true;
+        }
+        return { markedAllRead: true };
+      }
+
       throw new Error('Unknown admin action type.');
     });
 

@@ -59,9 +59,254 @@ export interface InventoryOverride {
   allMealsRateOverride?: number | null;
 }
 
+export type CheckoutMode = 'GUEST' | 'ACCOUNT';
+
+export type AddOnCategory = 'FOOD' | 'ACTIVITY';
+
+export interface BookingAddOnSelection {
+  id: string;
+  quantity: number;
+  variant?: 'STANDARD' | 'GRAND';
+}
+
+export interface CalculatedAddOnLine {
+  id: string;
+  category: AddOnCategory;
+  name: string;
+  unitDescription: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface ComplimentaryExperienceItem {
+  id: string;
+  name: string;
+  originalRateLabel: string;
+  description: string;
+}
+
+export interface AddOnCatalogItem {
+  id: string;
+  category: AddOnCategory;
+  name: string;
+  rateLabel: string;
+  unitLabel: string;
+  basePrice: number;
+  grandPrice?: number;
+  extraPersonPrice?: number;
+  basePersonsIncluded?: number;
+  notes?: string;
+}
+
+export interface CancellationEvaluation {
+  eligible: boolean;
+  reasonIfIneligible?: string;
+  hoursBeforeCheckIn: number;
+  refundPercentage: 100 | 50 | 0;
+  refundAmount: number;
+  deductionAmount: number;
+  tierCode: 'SEVEN_DAYS_PLUS' | 'FORTY_EIGHT_HOURS_PLUS' | 'UNDER_48_HOURS' | 'UNPAID_HOLD';
+  tierLabel: string;
+  policySummary: string;
+}
+
+export interface GuestUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface GuestUserPublic {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  createdAt: string;
+}
+
+export interface AdminNotification {
+  id: string;
+  type: 'GUEST_CANCELLATION' | 'NEW_BOOKING' | 'UPI_SUBMITTED';
+  bookingRef: string;
+  title: string;
+  message: string;
+  guestName: string;
+  guestEmail?: string;
+  estateName: string;
+  refundPercentage?: number;
+  refundAmount?: number;
+  cancellationReason?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface BankAccountDetails {
+  accountName: string;
+  accountNumber: string;
+  bankName: string;
+  branchName: string;
+  ifscCode: string;
+}
+
+export const COMPLIMENTARY_EXPERIENCES_CATALOG: ComplimentaryExperienceItem[] = [
+  {
+    id: 'exp_garden_walk',
+    name: 'Guided Tea Garden Walk',
+    originalRateLabel: 'Rs. 300 / person',
+    description: 'Guided morning or afternoon walk across lush heritage tea sections.',
+  },
+  {
+    id: 'exp_factory_visit',
+    name: 'Tea Factory Visit',
+    originalRateLabel: 'Rs. 400 / person',
+    description: 'Behind-the-scenes processing tour from withering to grading.',
+  },
+  {
+    id: 'exp_tea_tasting',
+    name: 'Tea Tasting Session',
+    originalRateLabel: 'Rs. 350 / person',
+    description: 'Curated single-estate Dooars tasting led by estate tea makers.',
+  },
+  {
+    id: 'exp_tea_plucking',
+    name: 'Tea Plucking Experience',
+    originalRateLabel: 'Rs. 500 / person',
+    description: 'Hands-on two-leaves-and-a-bud plucking with garden staff.',
+  },
+  {
+    id: 'exp_complete_tea',
+    name: 'Complete Tea Experience (Walk + Plucking + Factory + Tasting)',
+    originalRateLabel: 'Rs. 1,000 / person',
+    description: 'Full curated leaf-to-cup trail included under the Introductory Offer.',
+  },
+];
+
+export const ADDON_CATALOG: AddOnCatalogItem[] = [
+  {
+    id: 'food_main_meal',
+    category: 'FOOD',
+    name: 'Additional Main Meal (Lunch / Dinner)',
+    rateLabel: 'Rs. 750 / person',
+    unitLabel: 'person-meals',
+    basePrice: 750,
+    notes: 'Add extra lunch or dinner servings beyond your selected meal plan.',
+  },
+  {
+    id: 'food_extra_breakfast',
+    category: 'FOOD',
+    name: 'Additional Breakfast',
+    rateLabel: 'Rs. 450 / person',
+    unitLabel: 'person-meals',
+    basePrice: 450,
+    notes: 'Extra breakfast servings for day guests or early arrivals.',
+  },
+  {
+    id: 'act_bonfire',
+    category: 'ACTIVITY',
+    name: 'Bonfire Evening',
+    rateLabel: 'Rs. 2,500 / group',
+    unitLabel: 'evening(s)',
+    basePrice: 2500,
+    notes: 'Private lawn bonfire setup at the bungalow courtyard.',
+  },
+  {
+    id: 'act_cultural_programme',
+    category: 'ACTIVITY',
+    name: 'Tribal / Local Cultural Programme',
+    rateLabel: 'Rs. 6,000 – 8,000 / group',
+    unitLabel: 'group session(s)',
+    basePrice: 6000,
+    grandPrice: 8000,
+    notes: 'Standard troupe (Rs. 6,000) or Grand ensemble (Rs. 8,000).',
+  },
+  {
+    id: 'act_picnic_day_visitor',
+    category: 'ACTIVITY',
+    name: 'Picnic / Day Visitor Package with Lunch',
+    rateLabel: 'Rs. 1,500 / person',
+    unitLabel: 'person(s)',
+    basePrice: 1500,
+    notes: 'Ideal for accompanying non-staying day visitors.',
+  },
+  {
+    id: 'act_full_day_tea_package',
+    category: 'ACTIVITY',
+    name: 'Full Day Tea Tourism Package with Lunch',
+    rateLabel: 'Rs. 2,000 / person',
+    unitLabel: 'person(s)',
+    basePrice: 2000,
+    notes: 'Complete day excursion across garden, factory, tasting, and estate lunch.',
+  },
+  {
+    id: 'act_bbq',
+    category: 'ACTIVITY',
+    name: 'Bar-b-q Arrangement',
+    rateLabel: 'Rs. 2,500 for 2 adults (+Rs. 1,000 / extra pax)',
+    unitLabel: 'total adults',
+    basePrice: 2500,
+    basePersonsIncluded: 2,
+    extraPersonPrice: 1000,
+    notes: 'Minimum 2 adults billed at Rs. 2,500; each additional adult adds Rs. 1,000.',
+  },
+  {
+    id: 'act_chuapara_club',
+    category: 'ACTIVITY',
+    name: 'Chuapara Club Access (Board Games, Pool, Squash, Badminton)',
+    rateLabel: 'Rs. 1,000 / party of 4 for 2 hours',
+    unitLabel: '2-hr slot(s)',
+    basePrice: 1000,
+    notes: 'Pre-book to enjoy heritage club facilities or celebrate a special occasion.',
+  },
+];
+
+export const NIGHTINGALE_EXPERIENCE_INCLUSIONS: string[] = [
+  'Welcome drink upon arrival at the heritage bungalow.',
+  'Morning tea served on the verandah overlooking mist-covered gardens.',
+  'Behind-the-scenes Tea Factory & Tea Garden access.',
+  "Evening drive to Managers' Bungalow (subject to estate manager's safety approval based on weather & wildlife).",
+  'Pre-booking support for Birthdays, Anniversaries & custom dietary/allergy preferences.',
+];
+
+export const ESTATE_RULES: string[] = [
+  '"No Loud Music" policy to preserve garden serenity and wildlife safety.',
+  'Please coordinate with the Estate Manager before stepping outside the bungalow/cottage campus.',
+  'Stepping outside cottages before sunrise or after sunset is strongly discouraged for guest safety.',
+  'Children below 5 years stay complimentary when sharing parents\' room (maximum 1 per room).',
+  '100% advance payment is required to secure reservations through our Kolkata Head Office.',
+];
+
+export const CANCELLATION_POLICY_TIERS = [
+  {
+    window: '7 Days or More Before Check-in',
+    refundLabel: '100% Refundable',
+    refundPercentage: 100 as const,
+    detail: 'Full refund of booking amount when cancelled at least 7 days (168 hours) prior to arrival.',
+  },
+  {
+    window: '48 Hours to 7 Days Before Check-in',
+    refundLabel: '50% Refundable',
+    refundPercentage: 50 as const,
+    detail: '50% of booking amount refunded when cancelled between 48 hours and 7 days prior to arrival.',
+  },
+  {
+    window: 'Under 48 Hours / Within 12 Hours of Arrival',
+    refundLabel: 'Non-Refundable (0%)',
+    refundPercentage: 0 as const,
+    detail: 'No refund for cancellations within 48 hours (including within 12 hours of arrival) or no-shows.',
+  },
+];
+
 export interface Booking {
   id: string;
   bookingRef: string;
+  userId?: string;
+  checkoutMode?: CheckoutMode;
   estateId: string;
   estateName: string;
   roomTypeId?: string;
@@ -81,6 +326,12 @@ export interface Booking {
   guestCity: string;
   idProofType?: string;
   specialRequests?: string;
+  dietaryPreference?: string;
+  specialOccasion?: string;
+  pickupDropRequested?: boolean;
+  complimentaryExperiences?: string[];
+  addOns?: CalculatedAddOnLine[];
+  addOnsTotal?: number;
   baseRoomTotal: number;
   extraAdultTotal: number;
   childTotal: number;
@@ -96,6 +347,11 @@ export interface Booking {
   holdExpiresAt?: string | null;
   sourceChannel: 'PORTAL' | 'MAIN_SITE_LINK' | 'ADMIN_MANUAL';
   adminNotes?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancellationReason?: string;
+  refundPercentage?: number;
+  refundAmount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -122,6 +378,7 @@ export interface SystemSettings {
   manualUpiEnabled: boolean;
   supportPhone: string;
   supportEmail: string;
+  bankDetails?: BankAccountDetails;
 }
 
 export interface DailyAvailability {
@@ -152,6 +409,8 @@ export interface TariffBreakdown {
   extraAdultTotal: number;
   childRatePerNight: number;
   childTotal: number;
+  addOnsBreakdown: CalculatedAddOnLine[];
+  addOnsTotal: number;
   subtotal: number;
   gstPercentage: number;
   gstAmount: number;
@@ -514,6 +773,178 @@ export function validateStayAvailability(
   return { valid: true, nights, daily };
 }
 
+export function calculateAddOns(selections: BookingAddOnSelection[] = []): {
+  lines: CalculatedAddOnLine[];
+  total: number;
+} {
+  const catalogById = new Map<string, AddOnCatalogItem>(
+    ADDON_CATALOG.map((item) => [item.id, item])
+  );
+  const lines: CalculatedAddOnLine[] = [];
+
+  for (const sel of selections) {
+    const qty = Math.floor(Number(sel.quantity || 0));
+    if (qty <= 0) continue;
+    const item = catalogById.get(sel.id);
+    if (!item) continue;
+
+    if (item.id === 'act_bbq') {
+      const included = item.basePersonsIncluded ?? 2;
+      const extraPrice = item.extraPersonPrice ?? 1000;
+      const billedPax = Math.max(included, qty);
+      const extraPax = Math.max(0, billedPax - included);
+      const lineTotal = item.basePrice + extraPax * extraPrice;
+      lines.push({
+        id: item.id,
+        category: item.category,
+        name: item.name,
+        unitDescription:
+          extraPax > 0
+            ? `2 adults base + ${extraPax} extra pax (${billedPax} total)`
+            : `${billedPax} adults (base package)`,
+        quantity: billedPax,
+        unitPrice: item.basePrice,
+        lineTotal,
+      });
+      continue;
+    }
+
+    if (item.id === 'act_cultural_programme') {
+      const isGrand = sel.variant === 'GRAND';
+      const unitPrice = isGrand && item.grandPrice ? item.grandPrice : item.basePrice;
+      const lineTotal = unitPrice * qty;
+      lines.push({
+        id: item.id,
+        category: item.category,
+        name: `${item.name} (${isGrand ? 'Grand Ensemble' : 'Standard Troupe'})`,
+        unitDescription: `${qty} ${item.unitLabel}`,
+        quantity: qty,
+        unitPrice,
+        lineTotal,
+      });
+      continue;
+    }
+
+    const lineTotal = item.basePrice * qty;
+    lines.push({
+      id: item.id,
+      category: item.category,
+      name: item.name,
+      unitDescription: `${qty} × ${item.unitLabel}`,
+      quantity: qty,
+      unitPrice: item.basePrice,
+      lineTotal,
+    });
+  }
+
+  const total = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+  return { lines, total };
+}
+
+export function evaluateCancellationPolicy(params: {
+  checkIn: string;
+  totalAmount: number;
+  status: BookingStatus;
+  nowIso: string;
+}): CancellationEvaluation {
+  const { checkIn, totalAmount, status, nowIso } = params;
+
+  if (status === 'CANCELLED') {
+    return {
+      eligible: false,
+      reasonIfIneligible: 'This reservation has already been cancelled.',
+      hoursBeforeCheckIn: 0,
+      refundPercentage: 0,
+      refundAmount: 0,
+      deductionAmount: totalAmount,
+      tierCode: 'UNDER_48_HOURS',
+      tierLabel: 'Already Cancelled',
+      policySummary: 'Reservation is already cancelled.',
+    };
+  }
+  if (status === 'CHECKED_IN' || status === 'EXPIRED') {
+    return {
+      eligible: false,
+      reasonIfIneligible:
+        status === 'CHECKED_IN'
+          ? 'Checked-in stays cannot be cancelled online. Please contact the Estate Manager.'
+          : 'Expired reservation holds cannot be cancelled.',
+      hoursBeforeCheckIn: 0,
+      refundPercentage: 0,
+      refundAmount: 0,
+      deductionAmount: totalAmount,
+      tierCode: 'UNDER_48_HOURS',
+      tierLabel: status === 'CHECKED_IN' ? 'Checked In' : 'Expired Hold',
+      policySummary: 'Not eligible for online cancellation.',
+    };
+  }
+
+  // Standard Dooars estate check-in time: 12:00 PM IST (06:30 UTC) on check-in date
+  parseIsoDateUtc(checkIn);
+  const checkInNoonIstUtcMs = new Date(`${checkIn}T06:30:00.000Z`).getTime();
+  const nowMs = new Date(nowIso).getTime();
+  const hoursBeforeCheckIn = Number(
+    ((checkInNoonIstUtcMs - nowMs) / 3600000).toFixed(1)
+  );
+
+  if (status === 'AWAITING_PAYMENT') {
+    return {
+      eligible: true,
+      hoursBeforeCheckIn,
+      refundPercentage: 100,
+      refundAmount: 0,
+      deductionAmount: 0,
+      tierCode: 'UNPAID_HOLD',
+      tierLabel: 'Unpaid Hold Release · No Charge',
+      policySummary: 'No payment was captured yet. Cancelling releases your room hold immediately.',
+    };
+  }
+
+  if (hoursBeforeCheckIn >= 168) {
+    return {
+      eligible: true,
+      hoursBeforeCheckIn,
+      refundPercentage: 100,
+      refundAmount: totalAmount,
+      deductionAmount: 0,
+      tierCode: 'SEVEN_DAYS_PLUS',
+      tierLabel: '7+ Days Before Check-in · 100% Refundable',
+      policySummary: 'Full 100% refund eligible under Nightingale Tea Tourism Cancellation Policy.',
+    };
+  }
+
+  if (hoursBeforeCheckIn >= 48) {
+    const refundAmount = Math.round(totalAmount * 0.5);
+    return {
+      eligible: true,
+      hoursBeforeCheckIn,
+      refundPercentage: 50,
+      refundAmount,
+      deductionAmount: totalAmount - refundAmount,
+      tierCode: 'FORTY_EIGHT_HOURS_PLUS',
+      tierLabel: '48 Hours – 7 Days Before Check-in · 50% Refundable',
+      policySummary: '50% refund eligible (cancelled between 48 hours and 7 days prior to arrival).',
+    };
+  }
+
+  const label =
+    hoursBeforeCheckIn < 12
+      ? 'Within 12 Hours of Arrival · Non-Refundable (0%)'
+      : 'Under 48 Hours Before Check-in · Non-Refundable (0%)';
+
+  return {
+    eligible: true,
+    hoursBeforeCheckIn,
+    refundPercentage: 0,
+    refundAmount: 0,
+    deductionAmount: totalAmount,
+    tierCode: 'UNDER_48_HOURS',
+    tierLabel: label,
+    policySummary:
+      'Non-refundable under policy (less than 48 hours / within 12 hours of arrival). Room inventory will still be released.',
+  };
+}
+
 export function calculateBookingTariff(params: {
   estate: Estate;
   roomCategory?: RoomCategory;
@@ -526,6 +957,7 @@ export function calculateBookingTariff(params: {
   mealPlan: MealPlan;
   overrides?: InventoryOverride[];
   gstPercentage?: number;
+  addOns?: BookingAddOnSelection[];
 }): TariffBreakdown {
   const {
     estate,
@@ -539,6 +971,7 @@ export function calculateBookingTariff(params: {
     mealPlan,
     overrides = [],
     gstPercentage = 0,
+    addOns = [],
   } = params;
 
   if (roomsCount < 1) {
@@ -550,6 +983,11 @@ export function calculateBookingTariff(params: {
   if (adults > roomsCount * estate.maxAdultsPerRoom) {
     throw new Error(
       `Maximum ${estate.maxAdultsPerRoom} adults allowed per room (${roomsCount * estate.maxAdultsPerRoom} total for ${roomsCount} room(s)).`
+    );
+  }
+  if (childrenUnder5 > roomsCount) {
+    throw new Error(
+      `Maximum 1 complimentary child below 5 years is permitted per room (${roomsCount} max for ${roomsCount} room(s)).`
     );
   }
   if (children5to12 + childrenUnder5 > roomsCount * estate.maxChildrenPerRoom) {
@@ -603,7 +1041,9 @@ export function calculateBookingTariff(params: {
       : estate.child5to12AllMealsRate;
   const childTotal = Math.max(0, children5to12) * childRatePerNight * nights;
 
-  const subtotal = baseRoomTotal + extraAdultTotal + childTotal;
+  const { lines: addOnsBreakdown, total: addOnsTotal } = calculateAddOns(addOns);
+
+  const subtotal = baseRoomTotal + extraAdultTotal + childTotal + addOnsTotal;
   const gstAmount = gstPercentage > 0 ? Math.round((subtotal * gstPercentage) / 100) : 0;
   const totalAmount = subtotal + gstAmount;
 
@@ -622,6 +1062,8 @@ export function calculateBookingTariff(params: {
     extraAdultTotal,
     childRatePerNight,
     childTotal,
+    addOnsBreakdown,
+    addOnsTotal,
     subtotal,
     gstPercentage,
     gstAmount,

@@ -3,11 +3,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildUpiPaymentUri,
   calculateBookingTariff,
+  COMPLIMENTARY_EXPERIENCES_CATALOG,
+  formatInr,
   generateBookingReference,
   validateStayAvailability,
+  type BookingAddOnSelection,
+  type CheckoutMode,
   type MealPlan,
   type PaymentMethod,
 } from '@/lib/booking-engine';
+import { extractBearerToken, verifyGuestSessionToken } from '@/lib/guest-auth';
 import { mutateDb, readDb } from '@/lib/store';
 
 export async function GET(req: NextRequest) {
@@ -43,6 +48,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const token = extractBearerToken(req.headers.get('authorization'));
+    const guestSession = verifyGuestSessionToken(token);
+
     const estateSlug = String(body.estateSlug || '');
     const roomTypeId = body.roomTypeId ? String(body.roomTypeId) : undefined;
     const checkIn = String(body.checkIn || '');
@@ -59,7 +67,31 @@ export async function POST(req: NextRequest) {
     const guestCity = String(body.guestCity || '').trim();
     const idProofType = String(body.idProofType || '').trim();
     const specialRequests = String(body.specialRequests || '').trim();
+    const dietaryPreference = String(body.dietaryPreference || '').trim();
+    const specialOccasion = String(body.specialOccasion || '').trim();
+    const pickupDropRequested = Boolean(body.pickupDropRequested);
     const sourceChannel = body.sourceChannel === 'MAIN_SITE_LINK' ? 'MAIN_SITE_LINK' : 'PORTAL';
+
+    const validExpIds = new Set(COMPLIMENTARY_EXPERIENCES_CATALOG.map((e) => e.id));
+    const complimentaryExperiences: string[] = Array.isArray(body.complimentaryExperiences)
+      ? body.complimentaryExperiences
+          .map((x: unknown) => String(x))
+          .filter((id: string) => validExpIds.has(id))
+      : [];
+
+    const addOns: BookingAddOnSelection[] = Array.isArray(body.addOns)
+      ? body.addOns
+          .map((item: unknown) => {
+            if (!item || typeof item !== 'object') return null;
+            const rec = item as Record<string, unknown>;
+            return {
+              id: String(rec.id || ''),
+              quantity: Math.max(0, Math.min(50, Number(rec.quantity || 0))),
+              variant: rec.variant === 'GRAND' ? 'GRAND' : 'STANDARD',
+            } as BookingAddOnSelection;
+          })
+          .filter((x: BookingAddOnSelection | null): x is BookingAddOnSelection => Boolean(x && x.quantity > 0))
+      : [];
 
     if (!guestName || !guestPhone || !guestEmail) {
       return NextResponse.json(
@@ -105,6 +137,7 @@ export async function POST(req: NextRequest) {
         mealPlan,
         overrides: draft.overrides,
         gstPercentage: draft.settings.gstPercentage,
+        addOns,
       });
 
       const seq = draft.nextBookingSeq++;
@@ -140,10 +173,17 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const linkedUser = guestSession
+        ? draft.guestUsers.find((u) => u.id === guestSession.uid)
+        : undefined;
+      const checkoutMode: CheckoutMode = linkedUser ? 'ACCOUNT' : 'GUEST';
+
       const roomLabel = roomCategory ? roomCategory.name : estate.accommodationType;
       const booking = {
         id: `bk-${seq}`,
         bookingRef,
+        userId: linkedUser?.id,
+        checkoutMode,
         estateId: estate.id,
         estateName: estate.name,
         roomTypeId: roomCategory?.id,
@@ -163,6 +203,12 @@ export async function POST(req: NextRequest) {
         guestCity,
         idProofType,
         specialRequests,
+        dietaryPreference: dietaryPreference || undefined,
+        specialOccasion: specialOccasion || undefined,
+        pickupDropRequested,
+        complimentaryExperiences,
+        addOns: tariff.addOnsBreakdown,
+        addOnsTotal: tariff.addOnsTotal,
         baseRoomTotal: tariff.baseRoomTotal,
         extraAdultTotal: tariff.extraAdultTotal,
         childTotal: tariff.childTotal,
@@ -178,12 +224,24 @@ export async function POST(req: NextRequest) {
       };
 
       draft.bookings.unshift(booking);
+      draft.adminNotifications.unshift({
+        id: `notif-${crypto.randomBytes(5).toString('hex')}`,
+        type: 'NEW_BOOKING',
+        bookingRef,
+        title: `New Reservation Hold (${checkoutMode === 'ACCOUNT' ? 'Account' : 'Guest Checkout'})`,
+        message: `${guestName} initiated ${estate.name} (${checkIn} → ${checkOut}) for ${formatInr(tariff.totalAmount)} via ${paymentMethod === 'RAZORPAY' ? 'Razorpay' : 'Manual UPI'}.`,
+        guestName,
+        guestEmail,
+        estateName: estate.name,
+        isRead: false,
+        createdAt: nowIso,
+      });
       draft.auditLogs.unshift({
         id: `aud-${Date.now()}`,
-        actor: `GUEST:${guestPhone}`,
+        actor: linkedUser ? `GUEST:${linkedUser.email}` : `GUEST:${guestPhone}`,
         action: 'BOOKING_CREATED',
         targetRef: bookingRef,
-        details: `Created ${paymentMethod} hold for ${estate.name} (${checkIn} to ${checkOut}), ₹${tariff.totalAmount}`,
+        details: `Created ${paymentMethod} hold (${checkoutMode}) for ${estate.name} (${checkIn} to ${checkOut}), ₹${tariff.totalAmount} (Add-ons ₹${tariff.addOnsTotal}).`,
         createdAt: nowIso,
       });
 

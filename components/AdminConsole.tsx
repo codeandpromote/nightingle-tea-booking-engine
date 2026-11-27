@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  Bell,
   CalendarCog,
   CheckCircle2,
   ClipboardList,
@@ -21,6 +22,7 @@ import {
   computeDailyAvailability,
   formatInr,
   formatIsoDateUtc,
+  type AdminNotification,
   type AuditLog,
   type Booking,
   type Estate,
@@ -30,7 +32,7 @@ import {
 } from '@/lib/booking-engine';
 import { StatusText } from './DigitalReceiptCard';
 
-type AdminTab = 'overview' | 'bookings' | 'inventory' | 'settings' | 'audit';
+type AdminTab = 'overview' | 'notifications' | 'bookings' | 'inventory' | 'settings' | 'audit';
 
 interface DashboardPayload {
   kpis: {
@@ -43,11 +45,14 @@ interface DashboardPayload {
     manualUpiRevenue: number;
     monthlyOccupancyPct: number;
     totalBookings: number;
+    unreadNotificationsCount?: number;
+    cancellationAlertsCount?: number;
   };
   estates: Estate[];
   bookings: Booking[];
   overrides: InventoryOverride[];
   settings: SystemSettings;
+  notifications?: AdminNotification[];
   auditLogs: AuditLog[];
 }
 
@@ -401,8 +406,16 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
         )
       : [];
 
-  const sidebarItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
+  const unreadNotifCount = data?.kpis.unreadNotificationsCount ?? 0;
+
+  const sidebarItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      icon: <Bell className="h-4 w-4" />,
+      badge: unreadNotifCount,
+    },
     {
       id: 'bookings',
       label: `Bookings (${data?.kpis.pendingVerifications || 0} Pending)`,
@@ -436,14 +449,27 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium cursor-pointer ${
                 tab === item.id
                   ? 'bg-[#1B4332] text-white'
                   : 'text-[#556159] hover:bg-[#F2F4F0] hover:text-[#141C17]'
               }`}
             >
-              {item.icon}
-              <span className="truncate">{item.label}</span>
+              <span className="flex items-center gap-2.5 min-w-0">
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge !== undefined && item.badge > 0 && (
+                <span
+                  className={`rounded px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[11px] font-bold tabular-nums shrink-0 ${
+                    tab === item.id
+                      ? 'bg-white text-[#1B4332]'
+                      : 'bg-[#B91C1C] text-white'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
             </button>
           ))}
 
@@ -585,6 +611,66 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
                     </div>
                   </div>
 
+                  {/* Unread Guest Cancellation & Operations Alerts */}
+                  {(data.notifications || []).filter((n) => !n.isRead).length > 0 && (
+                    <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-[#991B1B]">
+                          <Bell className="h-4 w-4 shrink-0" />
+                          <h2 className="text-sm font-bold">
+                            Unread Operational Alerts ({unreadNotifCount})
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTab('notifications')}
+                          className="text-xs font-semibold text-[#991B1B] underline cursor-pointer"
+                        >
+                          Open Notifications Center →
+                        </button>
+                      </div>
+                      <div className="space-y-2">
+                        {(data.notifications || [])
+                          .filter((n) => !n.isRead)
+                          .slice(0, 3)
+                          .map((notif) => (
+                            <div
+                              key={notif.id}
+                              className="rounded-lg border border-[#E4E4E0] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                            >
+                              <div>
+                                <div className="font-bold text-[#141C17]">
+                                  {notif.title}
+                                  {notif.type === 'GUEST_CANCELLATION' &&
+                                    notif.refundAmount !== undefined && (
+                                      <span className="ml-2 font-[family-name:var(--font-mono)] text-[#B91C1C]">
+                                        Refund {notif.refundPercentage}% ({formatInr(notif.refundAmount)})
+                                      </span>
+                                    )}
+                                </div>
+                                <div className="mt-0.5 text-[#556159]">{notif.message}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  runAdminAction(
+                                    {
+                                      type: 'MARK_NOTIFICATION_READ',
+                                      notificationId: notif.id,
+                                    },
+                                    `Marked notification for ${notif.bookingRef} as read.`
+                                  )
+                                }
+                                className="self-start sm:self-center rounded border border-[#E4E4E0] px-2.5 py-1 text-[11px] font-semibold text-[#141C17] hover:bg-[#F2F4F0] cursor-pointer whitespace-nowrap"
+                              >
+                                Mark Read
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Pending Verifications Queue */}
                   <div className="rounded-xl border border-[#E4E4E0] bg-white overflow-hidden">
                     <div className="border-b border-[#E4E4E0] px-5 py-4 flex items-center justify-between">
@@ -678,6 +764,121 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
                 </div>
               )}
 
+              {/* NOTIFICATIONS CENTER TAB */}
+              {tab === 'notifications' && (
+                <div className="rounded-xl border border-[#E4E4E0] bg-white overflow-hidden">
+                  <div className="border-b border-[#E4E4E0] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-[#141C17]">
+                        Admin Notifications &amp; Guest Cancellation Alerts
+                      </h2>
+                      <p className="text-xs text-[#556159]">
+                        Real-time alerts for guest online cancellations (with refund policy calculation), manual UPI submissions, and new bookings.
+                      </p>
+                    </div>
+                    {unreadNotifCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAdminAction(
+                            { type: 'MARK_ALL_NOTIFICATIONS_READ' },
+                            'All admin notifications marked as read.'
+                          )
+                        }
+                        className="self-start sm:self-auto rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] px-3 py-1.5 text-xs font-semibold text-[#1B4332] hover:bg-[#F2F4F0] cursor-pointer whitespace-nowrap"
+                      >
+                        Mark All Read ({unreadNotifCount})
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="divide-y divide-[#E4E4E0]">
+                    {(data.notifications || []).length === 0 ? (
+                      <div className="p-8 text-center text-sm text-[#556159]">
+                        No notifications recorded yet.
+                      </div>
+                    ) : (
+                      (data.notifications || []).map((notif) => (
+                        <div
+                          key={notif.id}
+                          className={`p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
+                            notif.isRead ? 'bg-white' : 'bg-[#FAFAF8]'
+                          }`}
+                        >
+                          <div className="space-y-1 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`font-[family-name:var(--font-mono)] font-bold ${
+                                  notif.type === 'GUEST_CANCELLATION'
+                                    ? 'text-[#B91C1C]'
+                                    : notif.type === 'UPI_SUBMITTED'
+                                      ? 'text-[#B45309]'
+                                      : 'text-[#1B4332]'
+                                }`}
+                              >
+                                {notif.type.replace('_', ' ')}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-[family-name:var(--font-mono)] font-semibold text-[#141C17]">
+                                {notif.bookingRef}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#556159]">
+                                {new Date(notif.createdAt).toLocaleString('en-IN')}
+                              </span>
+                              {!notif.isRead && (
+                                <span className="font-semibold text-[#B91C1C]">· Unread</span>
+                              )}
+                            </div>
+                            <div className="text-sm font-bold text-[#141C17]">
+                              {notif.title}
+                            </div>
+                            <p className="text-xs text-[#556159] leading-relaxed">
+                              {notif.message}
+                            </p>
+                            {notif.type === 'GUEST_CANCELLATION' && (
+                              <div className="pt-1 flex flex-wrap items-center gap-3 text-xs tabular-nums">
+                                <span className="font-[family-name:var(--font-mono)] font-bold text-[#B91C1C]">
+                                  Policy Refund: {notif.refundPercentage ?? 0}% (
+                                  {formatInr(notif.refundAmount ?? 0)})
+                                </span>
+                                {notif.cancellationReason && (
+                                  <span className="text-[#141C17]">
+                                    Reason: {notif.cancellationReason}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="shrink-0">
+                            {notif.isRead ? (
+                              <span className="text-[11px] font-medium text-[#8A948D]">Read</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  runAdminAction(
+                                    {
+                                      type: 'MARK_NOTIFICATION_READ',
+                                      notificationId: notif.id,
+                                    },
+                                    `Marked ${notif.bookingRef} alert as read.`
+                                  )
+                                }
+                                className="rounded-lg border border-[#E4E4E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#141C17] hover:bg-[#F2F4F0] cursor-pointer"
+                              >
+                                Mark Read
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* BOOKINGS TAB */}
               {tab === 'bookings' && (
                 <div className="rounded-xl border border-[#E4E4E0] bg-white overflow-hidden">
@@ -765,6 +966,11 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <StatusText status={b.status} />
+                              {b.status === 'CANCELLED' && b.refundPercentage !== undefined && (
+                                <div className="mt-0.5 font-[family-name:var(--font-mono)] text-[11px] text-[#B91C1C]">
+                                  Refund {b.refundPercentage}% ({formatInr(b.refundAmount ?? 0)})
+                                </div>
+                              )}
                             </td>
                             <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                               <button
@@ -1525,6 +1731,28 @@ export default function AdminConsole({ onDataChanged }: AdminConsoleProps) {
                   <span className="font-[family-name:var(--font-mono)] font-bold text-[#1B4332]">
                     {proofModalBooking.upiUtr}
                   </span>
+                </div>
+              )}
+              {proofModalBooking.addOns && proofModalBooking.addOns.length > 0 && (
+                <div className="pt-2 border-t border-[#E4E4E0] space-y-1">
+                  <div className="font-semibold text-[#141C17]">Booked Add-Ons:</div>
+                  {proofModalBooking.addOns.map((a) => (
+                    <div key={a.id} className="flex justify-between">
+                      <span className="text-[#556159]">{a.name} ({a.unitDescription})</span>
+                      <span className="font-[family-name:var(--font-mono)]">{formatInr(a.lineTotal)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {proofModalBooking.status === 'CANCELLED' && (
+                <div className="pt-2 border-t border-[#FECACA] text-[#991B1B] space-y-0.5">
+                  <div className="font-bold">
+                    Cancelled · Refund {proofModalBooking.refundPercentage ?? 0}% (
+                    {formatInr(proofModalBooking.refundAmount ?? 0)})
+                  </div>
+                  {proofModalBooking.cancellationReason && (
+                    <div>Reason: {proofModalBooking.cancellationReason}</div>
+                  )}
                 </div>
               )}
               {proofModalBooking.specialRequests && (

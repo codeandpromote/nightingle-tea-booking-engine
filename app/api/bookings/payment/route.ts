@@ -37,6 +37,18 @@ export async function POST(req: NextRequest) {
         booking.holdExpiresAt = null;
         booking.updatedAt = nowIso;
 
+        draft.adminNotifications.unshift({
+          id: `notif-${crypto.randomBytes(5).toString('hex')}`,
+          type: 'UPI_SUBMITTED',
+          bookingRef,
+          title: `Manual UPI Verification Needed · ${bookingRef}`,
+          message: `${booking.guestName} submitted UTR ${utr} for ${booking.estateName} (Rs. ${booking.totalAmount.toLocaleString('en-IN')}).`,
+          guestName: booking.guestName,
+          guestEmail: booking.guestEmail,
+          estateName: booking.estateName,
+          isRead: false,
+          createdAt: nowIso,
+        });
         draft.auditLogs.unshift({
           id: `aud-${Date.now()}`,
           actor: `GUEST:${booking.guestPhone}`,

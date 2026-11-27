@@ -24,7 +24,37 @@ ob_start();
       <div class="card"><div class="label">Check-ins Today</div><div class="tabular" style="font-size:1.75rem;font-weight:700"><?= (int) $kpis['checkins_today'] ?></div></div>
       <div class="card"><div class="label">Check-outs Today</div><div class="tabular" style="font-size:1.75rem;font-weight:700"><?= (int) $kpis['checkouts_today'] ?></div></div>
       <div class="card"><div class="label">Pending UPI Verifications</div><div class="tabular" style="font-size:1.75rem;font-weight:700;color:var(--amber)"><?= (int) $kpis['pending_verifications'] ?></div></div>
-      <div class="card"><div class="label">Monthly Occupancy / Revenue</div><div class="tabular" style="font-size:1.35rem;font-weight:700;color:var(--accent)"><?= $kpis['monthly_occupancy_pct'] ?>% · ₹<?= number_format((int) $kpis['confirmed_revenue']) ?></div></div>
+      <div class="card"><div class="label">Unread Alerts / Revenue</div><div class="tabular" style="font-size:1.25rem;font-weight:700;color:var(--accent)"><?= (int) ($unreadCount ?? 0) ?> alerts · ₹<?= number_format((int) $kpis['confirmed_revenue']) ?></div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:28px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+        <h2 style="font-size:1.5rem;margin:0">Operational &amp; Cancellation Notifications (<?= (int) ($unreadCount ?? 0) ?> unread)</h2>
+        <?php if (!empty($unreadCount)): ?>
+          <button type="button" class="btn btn-outline" style="padding:6px 12px;font-size:12px" onclick="nttMarkAllRead()">Mark All Read</button>
+        <?php endif; ?>
+      </div>
+      <?php if (empty($notifications)): ?>
+        <p style="font-size:0.875rem;color:var(--text-muted);margin:0">No notifications recorded yet.</p>
+      <?php else: ?>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <?php foreach ($notifications as $n): ?>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--border);border-radius:8px;background:<?= empty($n['is_read']) ? '#fff9f2' : 'var(--bg)' ?>">
+              <div>
+                <div style="font-size:0.88rem;font-weight:700;color:<?= $n['type'] === 'GUEST_CANCELLATION' ? 'var(--danger)' : 'var(--text)' ?>">
+                  <?= htmlspecialchars($n['title']) ?>
+                  <?php if (empty($n['is_read'])): ?><span style="font-size:11px;margin-left:6px;color:var(--amber)">● NEW</span><?php endif; ?>
+                </div>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px"><?= htmlspecialchars($n['message']) ?></div>
+                <div class="tabular" style="font-size:11px;color:var(--text-muted);margin-top:4px"><?= htmlspecialchars($n['created_at']) ?> · <?= htmlspecialchars($n['estate_name']) ?></div>
+              </div>
+              <?php if (empty($n['is_read'])): ?>
+                <button type="button" class="btn btn-outline" style="padding:5px 10px;font-size:12px;white-space:nowrap" onclick="nttMarkRead(<?= (int) $n['id'] ?>)">Mark Read</button>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
     </div>
 
     <div class="card" style="margin-bottom:28px">
@@ -39,7 +69,7 @@ ob_start();
           <tbody>
             <?php foreach ($bookings as $b): ?>
               <tr>
-                <td class="tabular"><strong><?= htmlspecialchars($b['booking_ref']) ?></strong></td>
+                <td class="tabular"><strong><?= htmlspecialchars($b['booking_ref']) ?></strong><br><span style="font-size:11px;color:var(--text-muted)"><?= htmlspecialchars((string) ($b['checkout_mode'] ?? 'GUEST')) ?></span></td>
                 <td><?= htmlspecialchars($b['guest_name']) ?><br><span style="font-size:12px;color:var(--text-muted)"><?= htmlspecialchars($b['guest_phone']) ?></span></td>
                 <td><?= htmlspecialchars($b['estate_name']) ?><?php if (!empty($b['room_summary'])): ?><br><span style="font-size:12px;color:var(--accent);font-weight:600"><?= htmlspecialchars($b['room_summary']) ?></span><?php endif; ?><br><span class="tabular" style="font-size:12px;color:var(--text-muted)"><?= htmlspecialchars($b['check_in']) ?> → <?= htmlspecialchars($b['check_out']) ?> (<?= (int) $b['rooms_count'] ?> rm)</span></td>
                 <td>
@@ -47,8 +77,13 @@ ob_start();
                   <?php if (!empty($b['upi_utr'])): ?><br><span class="tabular" style="font-size:12px">UTR: <?= htmlspecialchars($b['upi_utr']) ?></span><?php endif; ?>
                   <?php if (!empty($b['upi_proof_file'])): ?><br><a href="<?= $base ?>/admin/proof/<?= urlencode($b['upi_proof_file']) ?>" target="_blank" style="font-size:12px;color:var(--accent)">View Proof</a><?php endif; ?>
                 </td>
-                <td class="tabular"><strong>₹<?= number_format((int) $b['total_amount']) ?></strong></td>
-                <td><?= htmlspecialchars($b['status']) ?></td>
+                <td class="tabular"><strong>₹<?= number_format((int) $b['total_amount']) ?></strong><?php if (!empty($b['addons_total'])): ?><br><span style="font-size:11px;color:var(--text-muted)">Incl. ₹<?= number_format((int) $b['addons_total']) ?> add-ons</span><?php endif; ?></td>
+                <td>
+                  <?= htmlspecialchars($b['status']) ?>
+                  <?php if ($b['status'] === 'CANCELLED' && $b['refund_amount'] !== null): ?>
+                    <br><span class="tabular" style="font-size:11px;color:var(--danger)">Refund <?= (int) $b['refund_percentage'] ?>%: ₹<?= number_format((int) $b['refund_amount']) ?></span>
+                  <?php endif; ?>
+                </td>
                 <td style="white-space:nowrap">
                   <?php if ($b['status'] === 'PENDING_VERIFICATION' || $b['status'] === 'AWAITING_PAYMENT'): ?>
                     <button class="btn btn-primary" style="padding:6px 10px;font-size:12px" onclick="nttAdminAction('<?= htmlspecialchars($b['booking_ref']) ?>','APPROVE_UPI')">Approve</button>
@@ -151,6 +186,22 @@ ob_start();
 <script>
   const csrf = <?= json_encode($csrfToken) ?>;
   const base = <?= json_encode($config['base_path'] ?? '') ?>;
+  async function nttMarkRead(id) {
+    const res = await fetch(`${base}/api/admin/notifications/read`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ _csrf: csrf, notification_id: id })
+    });
+    if (res.ok) location.reload();
+  }
+  async function nttMarkAllRead() {
+    const res = await fetch(`${base}/api/admin/notifications/read-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ _csrf: csrf })
+    });
+    if (res.ok) location.reload();
+  }
   async function nttAdminAction(ref, action) {
     const res = await fetch(`${base}/api/admin/bookings/status`, {
       method: 'POST',

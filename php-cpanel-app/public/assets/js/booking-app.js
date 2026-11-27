@@ -203,7 +203,30 @@
     }).join('');
   }
 
+  function collectAddOns() {
+    const items = [];
+    const tierEl = document.getElementById('ntt-cultural-tier');
+    const culturalTier = tierEl ? tierEl.value : 'STANDARD';
+    document.querySelectorAll('.ntt-addon-qty').forEach((input) => {
+      const id = input.getAttribute('data-addon-id');
+      const qty = Number(input.value || 0);
+      if (id && qty > 0) {
+        items.push({ id, quantity: qty, tier: id === 'cultural-programme' ? culturalTier : 'STANDARD' });
+      }
+    });
+    return items;
+  }
+
+  function collectComplimentaryExperiences() {
+    const list = [];
+    document.querySelectorAll('.ntt-exp-cb:checked').forEach((cb) => {
+      list.push(cb.value);
+    });
+    return list;
+  }
+
   async function refreshQuote() {
+    const addOns = collectAddOns();
     const params = new URLSearchParams({
       estate: form.estate_slug.value,
       room_type_id: roomSelect ? roomSelect.value : '',
@@ -214,6 +237,7 @@
       children_5_12: form.children_5_12.value,
       children_under_5: form.children_under_5.value,
       meal_plan: form.meal_plan.value,
+      addons: JSON.stringify(addOns),
     });
     const res = await fetch(`${base}/api/quote?${params.toString()}`);
     const data = await res.json();
@@ -224,12 +248,19 @@
     }
     const t = data.tariff;
     const rcName = data.room_category ? data.room_category.name : 'Standard Room';
+    const addOnLinesHtml = (t.addons_lines || []).map((a) => `
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:0.84rem;color:var(--text-muted)">
+        <span>${a.name} × ${a.quantity}</span>
+        <span class="tabular">₹${Number(a.subtotal).toLocaleString('en-IN')}</span>
+      </div>
+    `).join('');
     quoteBox.innerHTML = `
       <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px">Selected Category: <strong style="color:var(--text)">${rcName}</strong></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Room Stay (${t.nights} nights × ${t.rooms_count} room)</span><strong class="tabular">₹${t.base_room_total.toLocaleString('en-IN')}</strong></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Extra Adults (${t.extra_adults})</span><span class="tabular">₹${t.extra_adult_total.toLocaleString('en-IN')}</span></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Children 5–12 yrs (${t.children_5_12})</span><span class="tabular">₹${t.child_total.toLocaleString('en-IN')}</span></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:10px;color:var(--text-muted)"><span>Kids below 5 yrs (${t.children_under_5})</span><span>Complimentary</span></div>
+      ${addOnLinesHtml ? `<div style="border-top:1px dashed var(--border);padding-top:8px;margin-bottom:8px">${addOnLinesHtml}</div>` : ''}
       <hr style="border:none;border-top:1px solid var(--border);margin:10px 0" />
       <div style="display:flex;justify-content:space-between;font-size:1.1rem"><strong>Total Payable</strong><strong class="tabular" style="color:var(--accent)">₹${t.total_amount.toLocaleString('en-IN')}</strong></div>
     `;
@@ -260,8 +291,10 @@
     submitBtn.disabled = true;
     submitBtn.textContent = 'Locking Room Inventory...';
 
+    const modeRadio = form.querySelector('input[name="checkout_mode"]:checked');
     const payload = {
       _csrf: cfg.csrfToken,
+      checkout_mode: modeRadio ? modeRadio.value : 'GUEST',
       estate_slug: form.estate_slug.value,
       room_type_id: roomSelect ? Number(roomSelect.value) : null,
       check_in: form.check_in.value,
@@ -271,6 +304,11 @@
       children_5_12: Number(form.children_5_12.value),
       children_under_5: Number(form.children_under_5.value),
       meal_plan: form.meal_plan.value,
+      addons: collectAddOns(),
+      complimentary_experiences: collectComplimentaryExperiences(),
+      dietary_preference: form.dietary_preference ? form.dietary_preference.value : '',
+      special_occasion: form.special_occasion ? form.special_occasion.value : '',
+      pickup_drop_requested: form.pickup_drop_requested ? form.pickup_drop_requested.checked : false,
       guest_name: form.guest_name.value,
       guest_phone: form.guest_phone.value,
       guest_email: form.guest_email.value,

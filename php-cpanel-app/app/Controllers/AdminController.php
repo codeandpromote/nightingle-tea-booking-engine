@@ -118,6 +118,8 @@ final class AdminController
         )->fetchAll();
         $settings = $pdo->query('SELECT setting_key, setting_value FROM settings')->fetchAll(PDO::FETCH_KEY_PAIR);
         $audits = $pdo->query('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 40')->fetchAll();
+        $notifications = $pdo->query('SELECT * FROM admin_notifications ORDER BY created_at DESC LIMIT 50')->fetchAll();
+        $unreadCount = (int) $pdo->query('SELECT COUNT(*) FROM admin_notifications WHERE is_read = 0')->fetchColumn();
 
         Response::view($this->config['paths']['views'] . '/admin/dashboard.php', [
             'config' => $this->config,
@@ -127,8 +129,38 @@ final class AdminController
             'bookings' => $bookings,
             'settings' => $settings,
             'audits' => $audits,
+            'notifications' => $notifications,
+            'unreadCount' => $unreadCount,
             'csrfToken' => Csrf::token(),
         ]);
+    }
+
+    public function markNotificationRead(): never
+    {
+        Auth::requireAdmin($this->config['base_path']);
+        $body = json_decode((string) file_get_contents('php://input'), true) ?: $_POST;
+        if (!Csrf::verify($body['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null))) {
+            Response::json(['error' => 'Invalid CSRF token'], 403);
+        }
+        $id = (int) ($body['notification_id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(['error' => 'Invalid notification ID'], 422);
+        }
+        $pdo = Database::connection();
+        $pdo->prepare('UPDATE admin_notifications SET is_read = 1 WHERE id = :id')->execute(['id' => $id]);
+        Response::json(['saved' => true]);
+    }
+
+    public function markAllNotificationsRead(): never
+    {
+        Auth::requireAdmin($this->config['base_path']);
+        $body = json_decode((string) file_get_contents('php://input'), true) ?: $_POST;
+        if (!Csrf::verify($body['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null))) {
+            Response::json(['error' => 'Invalid CSRF token'], 403);
+        }
+        $pdo = Database::connection();
+        $pdo->exec('UPDATE admin_notifications SET is_read = 1 WHERE is_read = 0');
+        Response::json(['saved' => true]);
     }
 
     public function updateRoomCategory(): never

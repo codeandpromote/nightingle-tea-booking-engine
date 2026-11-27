@@ -377,3 +377,120 @@ test('Multi-room category availability & room-category tariff calculation work e
   });
   assert.equal(suiteQuote.baseRoomTotal, 22000);
 });
+
+test('Brochure Additional Food, Group Activities, BBQ extra pax, and Chuapara Club calculate accurately', async () => {
+  const { calculateAddOns } = await import('./booking-engine');
+
+  const res = calculateAddOns([
+    { id: 'food_main_meal', quantity: 2 }, // 2 * 750 = 1500
+    { id: 'food_extra_breakfast', quantity: 3 }, // 3 * 450 = 1350
+    { id: 'act_bonfire', quantity: 1 }, // 2500
+    { id: 'act_cultural_programme', quantity: 1, variant: 'STANDARD' }, // 6000
+    { id: 'act_picnic_day_visitor', quantity: 2 }, // 3000
+    { id: 'act_full_day_tea_package', quantity: 1 }, // 2000
+    { id: 'act_bbq', quantity: 4 }, // 2500 for 2 + 2*1000 = 4500
+    { id: 'act_chuapara_club', quantity: 2 }, // 2 * 1000 = 2000
+  ]);
+
+  assert.equal(res.total, 1500 + 1350 + 2500 + 6000 + 3000 + 2000 + 4500 + 2000);
+  assert.equal(res.lines.length, 8);
+
+  const grandCultural = calculateAddOns([
+    { id: 'act_cultural_programme', quantity: 1, variant: 'GRAND' },
+    { id: 'act_bbq', quantity: 1 }, // minimum 2 adults billed at 2500
+  ]);
+  assert.equal(grandCultural.total, 8000 + 2500);
+
+  const withAddOns = calculateBookingTariff({
+    estate: chuapara,
+    checkIn: '2026-12-15',
+    checkOut: '2026-12-17', // 2 nights * 8000 = 16000
+    roomsCount: 1,
+    adults: 2,
+    children5to12: 0,
+    childrenUnder5: 1,
+    mealPlan: 'MAP',
+    addOns: [
+      { id: 'act_bonfire', quantity: 1 },
+      { id: 'act_chuapara_club', quantity: 1 },
+    ],
+  });
+  assert.equal(withAddOns.addOnsTotal, 3500);
+  assert.equal(withAddOns.totalAmount, 19500);
+
+  assert.throws(
+    () =>
+      calculateBookingTariff({
+        estate: mateli,
+        checkIn: '2026-12-15',
+        checkOut: '2026-12-16',
+        roomsCount: 1,
+        adults: 2,
+        children5to12: 0,
+        childrenUnder5: 2, // exceeds max 1 complimentary child <5 per room
+        mealPlan: 'MAP',
+      }),
+    /Maximum 1 complimentary child below 5 years/
+  );
+});
+
+test('Official Cancellation Policy enforces 7-day 100%, 48-hour 50%, <48h/12h 0%, and unpaid hold rules', async () => {
+  const { evaluateCancellationPolicy } = await import('./booking-engine');
+
+  // 10 days before check-in -> 100%
+  const fullRefund = evaluateCancellationPolicy({
+    checkIn: '2026-12-20',
+    totalAmount: 24000,
+    status: 'CONFIRMED',
+    nowIso: '2026-12-10T06:00:00.000Z',
+  });
+  assert.equal(fullRefund.eligible, true);
+  assert.equal(fullRefund.refundPercentage, 100);
+  assert.equal(fullRefund.refundAmount, 24000);
+  assert.equal(fullRefund.deductionAmount, 0);
+
+  // 72 hours (3 days) before check-in -> 50%
+  const halfRefund = evaluateCancellationPolicy({
+    checkIn: '2026-12-20',
+    totalAmount: 24000,
+    status: 'CONFIRMED',
+    nowIso: '2026-12-17T06:30:00.000Z',
+  });
+  assert.equal(halfRefund.eligible, true);
+  assert.equal(halfRefund.refundPercentage, 50);
+  assert.equal(halfRefund.refundAmount, 12000);
+  assert.equal(halfRefund.deductionAmount, 12000);
+
+  // 6 hours before check-in (within 12 hours) -> 0%
+  const noRefund = evaluateCancellationPolicy({
+    checkIn: '2026-12-20',
+    totalAmount: 24000,
+    status: 'CONFIRMED',
+    nowIso: '2026-12-20T00:30:00.000Z',
+  });
+  assert.equal(noRefund.eligible, true);
+  assert.equal(noRefund.refundPercentage, 0);
+  assert.equal(noRefund.refundAmount, 0);
+  assert.equal(noRefund.deductionAmount, 24000);
+
+  // Unpaid hold release
+  const unpaidHold = evaluateCancellationPolicy({
+    checkIn: '2026-12-20',
+    totalAmount: 24000,
+    status: 'AWAITING_PAYMENT',
+    nowIso: '2026-12-20T00:30:00.000Z',
+  });
+  assert.equal(unpaidHold.eligible, true);
+  assert.equal(unpaidHold.refundAmount, 0);
+  assert.equal(unpaidHold.tierCode, 'UNPAID_HOLD');
+
+  // Checked-in booking cannot be cancelled online
+  const checkedIn = evaluateCancellationPolicy({
+    checkIn: '2026-12-20',
+    totalAmount: 24000,
+    status: 'CHECKED_IN',
+    nowIso: '2026-12-20T08:00:00.000Z',
+  });
+  assert.equal(checkedIn.eligible, false);
+});
+

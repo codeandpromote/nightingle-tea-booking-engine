@@ -11,7 +11,14 @@ import {
   Train,
   Plane,
 } from 'lucide-react';
-import { formatInr, type Booking, type Estate, type SystemSettings } from '@/lib/booking-engine';
+import {
+  CANCELLATION_POLICY_TIERS,
+  COMPLIMENTARY_EXPERIENCES_CATALOG,
+  formatInr,
+  type Booking,
+  type Estate,
+  type SystemSettings,
+} from '@/lib/booking-engine';
 
 interface DigitalReceiptCardProps {
   booking: Booking;
@@ -60,6 +67,10 @@ export function DigitalReceiptCard({
   settings,
   onBookAnother,
 }: DigitalReceiptCardProps) {
+  const experienceNames = (booking.complimentaryExperiences || [])
+    .map((id) => COMPLIMENTARY_EXPERIENCES_CATALOG.find((e) => e.id === id)?.name)
+    .filter((n): n is string => Boolean(n));
+
   return (
     <div className="rounded-xl border border-[#E4E4E0] bg-white p-6 sm:p-8">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-[#E4E4E0] pb-6">
@@ -76,6 +87,14 @@ export function DigitalReceiptCard({
             </span>
             <span aria-hidden="true">·</span>
             <span>Booked {new Date(booking.createdAt).toLocaleDateString('en-IN')}</span>
+            {booking.checkoutMode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {booking.checkoutMode === 'ACCOUNT' ? 'Guest Account' : 'Guest Checkout'}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -84,7 +103,7 @@ export function DigitalReceiptCard({
           <div className="text-xs text-[#556159]">
             {booking.paymentMethod === 'RAZORPAY'
               ? 'Automated Payment Gateway (Razorpay)'
-              : 'Manual Direct UPI / QR Verification (0% Fee)'}
+              : 'Manual Direct UPI / Bank Transfer (0% Fee)'}
           </div>
           <div className="no-print mt-2 flex items-center gap-2">
             <button
@@ -107,6 +126,18 @@ export function DigitalReceiptCard({
           </div>
         </div>
       </div>
+
+      {booking.status === 'CANCELLED' && (
+        <div className="mt-5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B] space-y-1">
+          <div className="font-bold">Reservation Cancelled</div>
+          <div>
+            Refund Eligibility: <strong className="font-[family-name:var(--font-mono)]">{booking.refundPercentage ?? 0}% ({formatInr(booking.refundAmount ?? 0)})</strong>
+          </div>
+          {booking.cancellationReason && (
+            <div>Reason: {booking.cancellationReason}</div>
+          )}
+        </div>
+      )}
 
       <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-3">
@@ -145,7 +176,7 @@ export function DigitalReceiptCard({
               <dt className="text-[#556159]">Meal Plan</dt>
               <dd className="font-medium text-[#141C17]">
                 {booking.mealPlan === 'ALL_MEALS'
-                  ? 'All Meals (Breakfast, Lunch & Dinner)'
+                  ? 'All Meals (3 Major Meals + Evening Tea & Snacks)'
                   : 'MAP (Breakfast & Dinner)'}
               </dd>
             </div>
@@ -169,6 +200,21 @@ export function DigitalReceiptCard({
               <dt className="text-[#556159]">Child (5–12 Yrs) Charges</dt>
               <dd className="font-medium">{formatInr(booking.childTotal)}</dd>
             </div>
+            {booking.addOns && booking.addOns.length > 0 && (
+              <div className="border-b border-[#F2F4F0] pb-2 space-y-1">
+                <div className="text-xs font-semibold text-[#556159]">
+                  Additional Food &amp; Group Activities
+                </div>
+                {booking.addOns.map((line) => (
+                  <div key={line.id} className="flex justify-between text-xs">
+                    <span className="text-[#556159]">
+                      {line.name} ({line.unitDescription})
+                    </span>
+                    <span className="font-medium">{formatInr(line.lineTotal)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {booking.gstAmount > 0 && (
               <div className="flex justify-between border-b border-[#F2F4F0] pb-2">
                 <dt className="text-[#556159]">Taxes / GST</dt>
@@ -181,7 +227,7 @@ export function DigitalReceiptCard({
             </div>
             {booking.upiUtr && (
               <div className="flex justify-between pt-1 text-xs text-[#556159]">
-                <dt>UPI UTR Reference</dt>
+                <dt>UPI / Bank UTR Reference</dt>
                 <dd className="font-[family-name:var(--font-mono)] font-semibold text-[#141C17]">
                   {booking.upiUtr}
                 </dd>
@@ -199,13 +245,55 @@ export function DigitalReceiptCard({
         </div>
       </div>
 
-      {booking.specialRequests && (
-        <div className="mt-5 rounded-lg bg-[#F2F4F0] px-4 py-3 text-sm text-[#141C17]">
-          <span className="font-semibold">Guest Special Requests:</span> {booking.specialRequests}
+      {/* Complimentary Tea Experiences & Guest Preferences */}
+      {(experienceNames.length > 0 ||
+        booking.pickupDropRequested ||
+        booking.dietaryPreference ||
+        booking.specialOccasion ||
+        booking.specialRequests) && (
+        <div className="mt-5 rounded-lg bg-[#F2F4F0] px-4 py-3 text-xs text-[#141C17] space-y-1.5">
+          {experienceNames.length > 0 && (
+            <div>
+              <span className="font-semibold">Complimentary Tea Experiences:</span>{' '}
+              {experienceNames.join(' · ')}
+            </div>
+          )}
+          {booking.pickupDropRequested && (
+            <div>
+              <span className="font-semibold">Airport / Station Pick-up &amp; Drop:</span>{' '}
+              Requested (arranged at additional charge, billed as per actual)
+            </div>
+          )}
+          {booking.dietaryPreference && (
+            <div>
+              <span className="font-semibold">Dietary / Allergies:</span> {booking.dietaryPreference}
+            </div>
+          )}
+          {booking.specialOccasion && (
+            <div>
+              <span className="font-semibold">Special Occasion Celebration:</span>{' '}
+              {booking.specialOccasion}
+            </div>
+          )}
+          {booking.specialRequests && (
+            <div>
+              <span className="font-semibold">Guest Notes:</span> {booking.specialRequests}
+            </div>
+          )}
         </div>
       )}
 
-      <div className="mt-6 border-t border-[#E4E4E0] pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#556159]">
+      {/* Official Policy Summary on Receipt */}
+      <div className="mt-5 border-t border-[#E4E4E0] pt-4 text-[11px] text-[#556159] space-y-1">
+        <div className="font-semibold text-[#141C17]">
+          Cancellation Policy:
+        </div>
+        <div>
+          {CANCELLATION_POLICY_TIERS.map((t) => `${t.window}: ${t.refundLabel}`).join(' · ')}
+        </div>
+      </div>
+
+      <div className="mt-5 border-t border-[#E4E4E0] pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#556159]">
         <div className="flex flex-wrap items-center gap-4">
           {estate && (
             <>

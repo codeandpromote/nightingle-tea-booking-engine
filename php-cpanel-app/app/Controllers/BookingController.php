@@ -49,9 +49,15 @@ final class BookingController
         }
 
         try {
+            $guestUser = GuestAuthController::currentGuest();
+            if ($guestUser && ($body['checkout_mode'] ?? 'ACCOUNT') !== 'GUEST') {
+                $body['guest_user_id'] = (int) $guestUser['id'];
+            }
+
             $reservation = $this->bookingService->createReservation($body);
             $resp = [
                 'booking_ref' => $reservation['booking_ref'],
+                'checkout_mode' => $reservation['checkout_mode'],
                 'total_amount' => $reservation['tariff']['total_amount'],
                 'hold_expires_at' => $reservation['hold_expires_at'],
                 'payment_method' => $reservation['payment_method'],
@@ -79,13 +85,20 @@ final class BookingController
                 }
             } else {
                 $pdo = Database::connection();
-                $settings = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('upi_id','upi_merchant_name')")->fetchAll(PDO::FETCH_KEY_PAIR);
+                $settings = $pdo->query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('upi_id','upi_merchant_name','bank_beneficiary_name','bank_account_number','bank_name','bank_branch','bank_ifsc')")->fetchAll(PDO::FETCH_KEY_PAIR);
                 $vpa = $settings['upi_id'] ?? $this->config['upi']['vpa'];
                 $name = $settings['upi_merchant_name'] ?? $this->config['upi']['merchant_name'];
                 $resp['upi'] = [
                     'vpa' => $vpa,
                     'merchant_name' => $name,
                     'uri' => UpiQrService::buildUpiUri($vpa, $name, (float) $reservation['tariff']['total_amount'], $reservation['booking_ref']),
+                    'bank_details' => [
+                        'beneficiary_name' => $settings['bank_beneficiary_name'] ?? 'Civil Engineers Enterprises Pvt. Ltd.',
+                        'account_number' => $settings['bank_account_number'] ?? '40949914973',
+                        'bank_name' => $settings['bank_name'] ?? 'State Bank of India',
+                        'branch' => $settings['bank_branch'] ?? 'Specialised Institutional Branch, Kolkata',
+                        'ifsc' => $settings['bank_ifsc'] ?? 'SBIN0000001',
+                    ],
                 ];
             }
 
@@ -210,7 +223,12 @@ final class BookingController
         }
 
         Database::transaction(function (PDO $pdo) use ($ref, $utr, $savedFilename) {
-            $stmt = $pdo->prepare('SELECT * FROM bookings WHERE booking_ref = :ref FOR UPDATE');
+            $stmt = $pdo->prepare(
+                'SELECT b.*, e.name AS estate_name
+                 FROM bookings b
+                 INNER JOIN estates e ON e.id = b.estate_id
+                 WHERE b.booking_ref = :ref FOR UPDATE'
+            );
             $stmt->execute(['ref' => $ref]);
             $booking = $stmt->fetch();
             if (!$booking) {
@@ -228,6 +246,17 @@ final class BookingController
 
             $pdo->prepare("INSERT INTO audit_logs (actor, action, target_ref, details) VALUES (:actor, 'UPI_UTR_SUBMITTED', :ref, :det)")
                 ->execute(['actor' => 'GUEST:' . $booking['guest_phone'], 'ref' => $ref, 'det' => "Submitted Manual UPI UTR {$utr}"]);
+
+            $pdo->prepare(
+                "INSERT INTO admin_notifications (type, title, message, booking_ref, estate_name, guest_name)
+                 VALUES ('UPI_SUBMITTED', :title, :msg, :ref, :ename, :gname)"
+            )->execute([
+                'title' => "UPI / Bank UTR Submitted · {$ref}",
+                'msg' => "{$booking['guest_name']} submitted UTR {$utr} for ₹" . number_format((int) $booking['total_amount']) . " at {$booking['estate_name']}.",
+                'ref' => $ref,
+                'ename' => $booking['estate_name'],
+                'gname' => $booking['guest_name'],
+            ]);
         });
 
         $this->cache->invalidatePrefix('avail_');
@@ -238,3 +267,4 @@ final class BookingController
         ]);
     }
 }
+

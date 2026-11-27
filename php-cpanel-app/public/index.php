@@ -46,6 +46,7 @@ $limiter = new App\Core\RateLimiter($config['paths']['ratelimits']);
 $bookingService = new App\Services\BookingService($cache, $config);
 
 $home = new App\Controllers\HomeController($cache, $bookingService, $config);
+$guestAuth = new App\Controllers\GuestAuthController($cache, $limiter, $config);
 $booking = new App\Controllers\BookingController($bookingService, $cache, $limiter, $config);
 $admin = new App\Controllers\AdminController($bookingService, $cache, $limiter, $config);
 
@@ -53,12 +54,20 @@ $router = new App\Core\Router($config['base_path']);
 
 // Guest & Public API Routes
 $router->get('/', fn() => $home->index());
+$router->get('/account', fn() => $guestAuth->accountPage());
 $router->get('/receipt/{ref}', fn($p) => $home->receiptPage($p));
 $router->get('/api/estates', fn() => $home->apiEstates());
 $router->get('/api/search', fn() => $home->apiSearch());
 $router->get('/api/availability', fn() => $home->apiAvailability());
 $router->get('/api/quote', fn() => $home->apiQuote());
 $router->get('/api/bookings/lookup', fn() => $home->apiLookupBooking());
+
+// Guest Account & Self-Service Cancellation Routes
+$router->post('/api/guest/signup', fn() => $guestAuth->signup());
+$router->post('/api/guest/login', fn() => $guestAuth->login());
+$router->post('/api/guest/logout', fn() => $guestAuth->logout());
+$router->get('/api/guest/bookings', fn() => $guestAuth->apiBookings());
+$router->post('/api/guest/bookings/cancel', fn() => $guestAuth->cancelBooking());
 
 // Checkout & Payment Routes
 $router->post('/api/bookings', fn() => $booking->create());
@@ -75,7 +84,10 @@ $router->post('/api/admin/bookings/status', fn() => $admin->updateBookingStatus(
 $router->post('/api/admin/inventory', fn() => $admin->updateInventoryOverride());
 $router->post('/api/admin/rooms/update', fn() => $admin->updateRoomCategory());
 $router->post('/api/admin/rooms/add', fn() => $admin->addRoomCategory());
+$router->post('/api/admin/notifications/read', fn() => $admin->markNotificationRead());
+$router->post('/api/admin/notifications/read-all', fn() => $admin->markAllNotificationsRead());
 $router->get('/admin/export/csv', fn() => $admin->exportCsv());
 $router->get('/admin/proof/{file}', fn($p) => $admin->viewProof($p));
 
 $router->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');
+

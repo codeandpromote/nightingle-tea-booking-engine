@@ -5,27 +5,50 @@ import {
   formatIsoDateUtc,
   generateBookingReference,
   getEstateTotalRooms,
+  type AdminNotification,
   type AuditLog,
   type Booking,
   type Estate,
+  type GuestUserRecord,
   type InventoryOverride,
   type RoomCategory,
   type SystemSettings,
 } from './booking-engine';
+import { hashGuestPassword } from './guest-auth';
 
 export interface DatabaseState {
   nextBookingSeq: number;
   estates: Estate[];
   overrides: InventoryOverride[];
   bookings: Booking[];
+  guestUsers: GuestUserRecord[];
+  adminNotifications: AdminNotification[];
   auditLogs: AuditLog[];
   settings: SystemSettings;
 }
 
 const DB_PATH = path.join(process.cwd(), 'data', 'nightingale-db.json');
 
-let memoryCache: DatabaseState | null = null;
-let writeQueue: Promise<void> = Promise.resolve();
+const globalForStore = globalThis as unknown as {
+  __nttMemoryCache?: DatabaseState | null;
+  __nttWriteQueue?: Promise<void>;
+};
+
+function getCache(): DatabaseState | null {
+  return globalForStore.__nttMemoryCache ?? null;
+}
+function setCache(state: DatabaseState | null): void {
+  globalForStore.__nttMemoryCache = state;
+}
+function getWriteQueue(): Promise<void> {
+  if (!globalForStore.__nttWriteQueue) {
+    globalForStore.__nttWriteQueue = Promise.resolve();
+  }
+  return globalForStore.__nttWriteQueue;
+}
+function setWriteQueue(next: Promise<void>): void {
+  globalForStore.__nttWriteQueue = next;
+}
 
 function createInitialSeedState(): DatabaseState {
   const today = formatIsoDateUtc(new Date());
@@ -48,8 +71,8 @@ function createInitialSeedState(): DatabaseState {
       location: 'Matelli, Dooars, West Bengal',
       distanceFromAirport: '90 km from Bagdogra Airport',
       nearestStation: 'Chalsa Junction',
-      accommodationType: 'Heritage Bungalow Suites',
-      totalRooms: 6,
+      accommodationType: '7-Bedroom Luxury Heritage Bungalow',
+      totalRooms: 7,
       roomCategories: [
         {
           id: 'rm-mat-suite',
@@ -66,8 +89,8 @@ function createInitialSeedState(): DatabaseState {
           id: 'rm-mat-deluxe',
           estateId: 'est-mateli',
           name: 'Garden Veranda Deluxe Room',
-          unitLabels: ['M-103', 'M-104'],
-          totalUnits: 2,
+          unitLabels: ['M-103', 'M-104', 'M-105'],
+          totalUnits: 3,
           mapRate: 10000,
           allMealsRate: 12000,
           bedType: 'Queen Bed · Tea Lawn View',
@@ -77,7 +100,7 @@ function createInitialSeedState(): DatabaseState {
           id: 'rm-mat-cottage',
           estateId: 'est-mateli',
           name: "Planter's Tea-View Room",
-          unitLabels: ['M-105', 'M-106'],
+          unitLabels: ['M-106', 'M-107'],
           totalUnits: 2,
           mapRate: 10000,
           allMealsRate: 12000,
@@ -272,13 +295,15 @@ function createInitialSeedState(): DatabaseState {
     {
       id: 'bk-1001',
       bookingRef: generateBookingReference(1001, 2026),
+      userId: 'usr-demo-1',
+      checkoutMode: 'ACCOUNT',
       estateId: 'est-mateli',
       estateName: 'Mateli Tea Estate',
       roomTypeId: 'rm-mat-suite',
       roomTypeName: 'Burra Sahib Heritage Suite',
       roomSummary: '1 × Burra Sahib Heritage Suite · All Meals',
-      checkIn: today,
-      checkOut: dPlus2,
+      checkIn: addDaysIso(today, 9),
+      checkOut: addDaysIso(today, 11),
       nights: 2,
       roomsCount: 1,
       adults: 2,
@@ -291,11 +316,24 @@ function createInitialSeedState(): DatabaseState {
       guestCity: 'Kolkata',
       idProofType: 'Aadhaar',
       specialRequests: 'Early morning tea factory walk preferred',
+      complimentaryExperiences: ['exp_garden_walk', 'exp_factory_visit', 'exp_tea_tasting'],
+      addOns: [
+        {
+          id: 'act_bonfire',
+          category: 'ACTIVITY',
+          name: 'Bonfire Evening',
+          unitDescription: '1 × evening(s)',
+          quantity: 1,
+          unitPrice: 2500,
+          lineTotal: 2500,
+        },
+      ],
+      addOnsTotal: 2500,
       baseRoomTotal: 24000,
       extraAdultTotal: 0,
       childTotal: 4000,
       gstAmount: 0,
-      totalAmount: 28000,
+      totalAmount: 30500,
       paymentMethod: 'RAZORPAY',
       status: 'CONFIRMED',
       razorpayOrderId: 'order_NTT982341A',
@@ -470,18 +508,47 @@ function createInitialSeedState(): DatabaseState {
     },
   ];
 
+  const guestUsers: GuestUserRecord[] = [
+    {
+      id: 'usr-demo-1',
+      name: 'Anirban Chatterjee',
+      email: 'anirban.c@example.com',
+      phone: '9830112233',
+      city: 'Kolkata',
+      passwordHash: hashGuestPassword('Guest@2026'),
+      createdAt: nowIso,
+    },
+  ];
+
+  const adminNotifications: AdminNotification[] = [
+    {
+      id: 'notif-seed-1',
+      type: 'UPI_SUBMITTED',
+      bookingRef: 'NTT-2026-1003',
+      title: 'Manual UPI Verification Pending',
+      message: 'Subhajit Roy submitted UTR 432055449918 for Jainti Tea Estate (Rs. 27,000).',
+      guestName: 'Subhajit Roy',
+      guestEmail: 'subhajit.roy@example.com',
+      estateName: 'Jainti Tea Estate',
+      isRead: false,
+      createdAt: nowIso,
+    },
+  ];
+
   return {
     nextBookingSeq: 1006,
     estates,
     overrides,
     bookings,
+    guestUsers,
+    adminNotifications,
     auditLogs,
     settings: {
       brandName: 'Nightingale Tea Tourism',
       primaryDomain: 'https://nightingaletea.com',
       bookingSubdomain: 'https://booking.nightingaletea.com',
       upiId: 'nightingaletea@icici',
-      upiMerchantName: 'Nightingale Tea Tourism',
+      upiMerchantName: 'Civil Engineers Enterprises Pvt. Ltd.',
       holdTtlMinutes: 30,
       gstPercentage: 0,
       razorpayEnabled: true,
@@ -489,11 +556,18 @@ function createInitialSeedState(): DatabaseState {
       manualUpiEnabled: true,
       supportPhone: '+91 95839 36626',
       supportEmail: 'sales@nightingaletea.in',
+      bankDetails: {
+        accountName: 'Civil Engineers Enterprises Pvt. Ltd.',
+        accountNumber: '40949914973',
+        bankName: 'State Bank of India',
+        branchName: 'Specialised Institutional Branch, Kolkata',
+        ifscCode: 'SBIN0000001',
+      },
     },
   };
 }
 
-function backfillRoomCategories(state: DatabaseState): boolean {
+function backfillState(state: DatabaseState): boolean {
   let mutated = false;
   const seed = createInitialSeedState();
   const seedMap = new Map<string, RoomCategory[]>(
@@ -506,20 +580,33 @@ function backfillRoomCategories(state: DatabaseState): boolean {
       mutated = true;
     }
   }
+  if (!Array.isArray(state.guestUsers) || state.guestUsers.length === 0) {
+    state.guestUsers = seed.guestUsers;
+    mutated = true;
+  }
+  if (!Array.isArray(state.adminNotifications)) {
+    state.adminNotifications = seed.adminNotifications;
+    mutated = true;
+  }
+  if (!state.settings.bankDetails) {
+    state.settings.bankDetails = seed.settings.bankDetails;
+    mutated = true;
+  }
   return mutated;
 }
 
 export async function readDb(): Promise<DatabaseState> {
-  if (memoryCache) {
-    return structuredClone(memoryCache);
+  const cached = getCache();
+  if (cached) {
+    return structuredClone(cached);
   }
   try {
     const raw = await fs.readFile(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as DatabaseState;
-    if (backfillRoomCategories(parsed)) {
+    if (backfillState(parsed)) {
       await persistDb(parsed);
     } else {
-      memoryCache = parsed;
+      setCache(parsed);
     }
     return structuredClone(parsed);
   } catch {
@@ -530,7 +617,7 @@ export async function readDb(): Promise<DatabaseState> {
 }
 
 async function persistDb(state: DatabaseState): Promise<void> {
-  memoryCache = structuredClone(state);
+  setCache(structuredClone(state));
   await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
   const tmp = `${DB_PATH}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(state, null, 2), 'utf8');
@@ -544,7 +631,8 @@ export async function mutateDb<T>(fn: (draft: DatabaseState) => T | Promise<T>):
     result = await fn(current);
     await persistDb(current);
   };
-  writeQueue = writeQueue.then(run, run);
-  await writeQueue;
+  const nextQueue = getWriteQueue().then(run, run);
+  setWriteQueue(nextQueue);
+  await nextQueue;
   return result;
 }

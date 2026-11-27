@@ -67,9 +67,24 @@ CREATE TABLE IF NOT EXISTS inventory_calendar (
     CONSTRAINT fk_inv_estate FOREIGN KEY (estate_id) REFERENCES estates(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS guest_users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(160) NOT NULL UNIQUE,
+    phone VARCHAR(30) NOT NULL,
+    city VARCHAR(120) NOT NULL DEFAULT '',
+    password_hash VARCHAR(255) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_guest_phone (phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS bookings (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     booking_ref VARCHAR(32) NOT NULL UNIQUE,
+    guest_user_id BIGINT UNSIGNED NULL,
+    checkout_mode ENUM('GUEST', 'ACCOUNT') NOT NULL DEFAULT 'GUEST',
     estate_id INT UNSIGNED NOT NULL,
     room_type_id INT UNSIGNED NULL,
     room_type_name VARCHAR(150) NULL,
@@ -88,9 +103,15 @@ CREATE TABLE IF NOT EXISTS bookings (
     guest_city VARCHAR(120) NOT NULL DEFAULT '',
     id_proof_type VARCHAR(60) NULL,
     special_requests TEXT NULL,
+    dietary_preference VARCHAR(255) NULL,
+    special_occasion VARCHAR(255) NULL,
+    pickup_drop_requested TINYINT(1) NOT NULL DEFAULT 0,
+    experiences_json JSON NULL,
+    addons_json JSON NULL,
     base_room_total INT UNSIGNED NOT NULL,
     extra_adult_total INT UNSIGNED NOT NULL DEFAULT 0,
     child_total INT UNSIGNED NOT NULL DEFAULT 0,
+    addons_total INT UNSIGNED NOT NULL DEFAULT 0,
     gst_amount INT UNSIGNED NOT NULL DEFAULT 0,
     total_amount INT UNSIGNED NOT NULL,
     payment_method ENUM('RAZORPAY', 'MANUAL_UPI') NOT NULL,
@@ -102,15 +123,23 @@ CREATE TABLE IF NOT EXISTS bookings (
     hold_expires_at DATETIME NULL,
     source_channel ENUM('PORTAL', 'MAIN_SITE_LINK', 'ADMIN_MANUAL') NOT NULL DEFAULT 'PORTAL',
     admin_notes TEXT NULL,
+    cancelled_at DATETIME NULL,
+    cancelled_by VARCHAR(120) NULL,
+    cancellation_reason TEXT NULL,
+    refund_percentage TINYINT UNSIGNED NULL,
+    refund_amount INT UNSIGNED NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_booking_estate_dates (estate_id, check_in, check_out),
     KEY idx_booking_room_type (room_type_id, check_in, check_out),
+    KEY idx_booking_guest_user (guest_user_id),
+    KEY idx_booking_guest_email (guest_email),
     KEY idx_booking_status_hold (status, hold_expires_at),
     KEY idx_booking_phone (guest_phone),
     KEY idx_booking_checkin (check_in),
     CONSTRAINT fk_booking_estate FOREIGN KEY (estate_id) REFERENCES estates(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_booking_room_type FOREIGN KEY (room_type_id) REFERENCES estate_room_types(id) ON DELETE SET NULL
+    CONSTRAINT fk_booking_room_type FOREIGN KEY (room_type_id) REFERENCES estate_room_types(id) ON DELETE SET NULL,
+    CONSTRAINT fk_booking_guest_user FOREIGN KEY (guest_user_id) REFERENCES guest_users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Per-night allocation rows locked inside transactions to prevent double bookings under high concurrency
@@ -149,6 +178,21 @@ CREATE TABLE IF NOT EXISTS payments (
     CONSTRAINT fk_pay_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS admin_notifications (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    type ENUM('GUEST_CANCELLATION', 'UPI_SUBMITTED', 'NEW_BOOKING') NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    message TEXT NOT NULL,
+    booking_ref VARCHAR(32) NOT NULL,
+    estate_name VARCHAR(150) NOT NULL,
+    guest_name VARCHAR(150) NOT NULL,
+    refund_amount INT UNSIGNED NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_notif_read_created (is_read, created_at),
+    KEY idx_notif_ref (booking_ref)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS admin_users (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(80) NOT NULL UNIQUE,
@@ -178,3 +222,4 @@ CREATE TABLE IF NOT EXISTS settings (
     setting_value TEXT NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

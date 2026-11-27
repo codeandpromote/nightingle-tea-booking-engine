@@ -36,8 +36,44 @@ ob_start();
               <?php endif; ?>
               <tr><th>Check-in / Check-out</th><td class="tabular"><?= htmlspecialchars($booking['check_in']) ?> to <?= htmlspecialchars($booking['check_out']) ?> (<?= (int) $booking['nights'] ?> nights)</td></tr>
               <tr><th>Guest Details</th><td><?= htmlspecialchars($booking['guest_name']) ?> · <?= htmlspecialchars($booking['guest_phone']) ?> · <?= htmlspecialchars($booking['guest_email']) ?></td></tr>
-              <tr><th>Occupancy &amp; Plan</th><td><?= (int) $booking['rooms_count'] ?> Room(s) · <?= (int) $booking['adults'] ?> Adults · <?= (int) $booking['children_5_12'] ?> Child (5-12) · <?= (int) $booking['children_under_5'] ?> Kids (&lt;5 Free) · <?= htmlspecialchars($booking['meal_plan']) ?></td></tr>
+              <tr><th>Occupancy &amp; Plan</th><td><?= (int) $booking['rooms_count'] ?> Room(s) · <?= (int) $booking['adults'] ?> Adults · <?= (int) $booking['children_5_12'] ?> Child (5-12) · <?= (int) $booking['children_under_5'] ?> Kids (&lt;5 Free) · <?= htmlspecialchars($booking['meal_plan']) ?> · <?= htmlspecialchars((string) ($booking['checkout_mode'] ?? 'GUEST')) ?></td></tr>
+              <?php
+                $addons = json_decode((string) ($booking['addons_json'] ?? '[]'), true) ?: [];
+                $exps = json_decode((string) ($booking['experiences_json'] ?? '[]'), true) ?: [];
+              ?>
+              <?php if (!empty($addons)): ?>
+                <tr>
+                  <th>Paid Add-Ons &amp; Activities</th>
+                  <td>
+                    <?php foreach ($addons as $a): ?>
+                      <div><?= htmlspecialchars((string) $a['name']) ?> × <?= (int) $a['quantity'] ?> — <strong class="tabular">₹<?= number_format((int) $a['subtotal']) ?></strong></div>
+                    <?php endforeach; ?>
+                  </td>
+                </tr>
+              <?php endif; ?>
+              <?php if (!empty($exps)): ?>
+                <tr><th>Complimentary Tea Experiences</th><td><?= htmlspecialchars(implode(', ', $exps)) ?></td></tr>
+              <?php endif; ?>
+              <?php if (!empty($booking['dietary_preference']) || !empty($booking['special_occasion']) || !empty($booking['pickup_drop_requested'])): ?>
+                <tr>
+                  <th>Guest Preferences</th>
+                  <td>
+                    <?php if (!empty($booking['dietary_preference'])): ?>Dietary: <?= htmlspecialchars($booking['dietary_preference']) ?> · <?php endif; ?>
+                    <?php if (!empty($booking['special_occasion'])): ?>Occasion: <?= htmlspecialchars($booking['special_occasion']) ?> · <?php endif; ?>
+                    <?php if (!empty($booking['pickup_drop_requested'])): ?>Pick-up &amp; Drop Requested<?php endif; ?>
+                  </td>
+                </tr>
+              <?php endif; ?>
               <tr><th>Total Amount</th><td class="tabular"><strong>₹<?= number_format((int) $booking['total_amount']) ?></strong></td></tr>
+              <?php if ($booking['status'] === 'CANCELLED'): ?>
+                <tr>
+                  <th>Cancellation &amp; Refund</th>
+                  <td style="color:var(--danger)">
+                    <strong>Cancelled</strong> (<?= (int) ($booking['refund_percentage'] ?? 0) ?>% Refund = ₹<?= number_format((int) ($booking['refund_amount'] ?? 0)) ?>)
+                    <?php if (!empty($booking['cancellation_reason'])): ?> · Reason: <?= htmlspecialchars($booking['cancellation_reason']) ?><?php endif; ?>
+                  </td>
+                </tr>
+              <?php endif; ?>
               <?php if (!empty($booking['upi_utr'])): ?>
                 <tr><th>UPI UTR Reference</th><td class="tabular"><?= htmlspecialchars($booking['upi_utr']) ?></td></tr>
               <?php endif; ?>
@@ -47,7 +83,7 @@ ob_start();
             </tbody>
           </table>
         </div>
-        <p style="font-size:0.82rem;color:var(--text-muted);margin:0">Nearest Station: <?= htmlspecialchars($booking['nearest_station']) ?> · <?= htmlspecialchars($booking['distance_from_airport']) ?>. Present this reference ID upon arrival at the estate bungalow desk.</p>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin:0">Nearest Station: <?= htmlspecialchars($booking['nearest_station']) ?> · <?= htmlspecialchars($booking['distance_from_airport']) ?>. Cancellation Policy: 7+ days 100% refund · 48 hrs–7 days 50% refund · Under 48 hrs / 12 hrs non-refundable.</p>
       </div>
     <?php endif; ?>
   </div>

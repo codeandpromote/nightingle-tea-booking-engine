@@ -360,6 +360,9 @@ final class BookingService
             $gstStmt = $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'gst_percentage' LIMIT 1");
             $gstPct = (float) ($gstStmt->fetchColumn() ?: 0);
 
+            $addOnsInput = is_array($input['addons'] ?? null) ? $input['addons'] : [];
+            $experiencesInput = is_array($input['complimentary_experiences'] ?? null) ? array_values(array_filter(array_map('strval', $input['complimentary_experiences']))) : [];
+
             $tariff = TariffService::calculate(
                 $estate,
                 $input['check_in'],
@@ -371,7 +374,8 @@ final class BookingService
                 $input['meal_plan'],
                 $overridesByDate,
                 $gstPct,
-                $roomCategory
+                $roomCategory,
+                $addOnsInput
             );
 
             // 7. Insert Booking with unique NTT-YYYY-XXXX reference
@@ -381,26 +385,32 @@ final class BookingService
 
             $roomTypeName = $roomCategory ? $roomCategory['name'] : $estate['accommodation_type'];
             $roomSummary = "{$roomsRequested} × {$roomTypeName}";
+            $guestUserId = !empty($input['guest_user_id']) ? (int) $input['guest_user_id'] : null;
+            $checkoutMode = $guestUserId ? 'ACCOUNT' : 'GUEST';
 
             $bStmt = $pdo->prepare(
                 'INSERT INTO bookings (
-                    booking_ref, estate_id, room_type_id, room_type_name, room_summary,
+                    booking_ref, guest_user_id, checkout_mode, estate_id, room_type_id, room_type_name, room_summary,
                     check_in, check_out, nights, rooms_count,
                     adults, children_5_12, children_under_5, meal_plan,
                     guest_name, guest_phone, guest_email, guest_city, id_proof_type, special_requests,
-                    base_room_total, extra_adult_total, child_total, gst_amount, total_amount,
+                    dietary_preference, special_occasion, pickup_drop_requested, experiences_json, addons_json,
+                    base_room_total, extra_adult_total, child_total, addons_total, gst_amount, total_amount,
                     payment_method, status, hold_expires_at, source_channel
                 ) VALUES (
-                    :ref, :eid, :rtid, :rtname, :rsummary,
+                    :ref, :guid, :cmode, :eid, :rtid, :rtname, :rsummary,
                     :ci, :co, :nights, :rooms,
                     :adults, :c5, :cu5, :plan,
                     :gname, :gphone, :gemail, :gcity, :idtype, :req,
-                    :base, :eadult, :ctotal, :gst, :total,
+                    :diet, :occ, :pickup, :exps, :addons,
+                    :base, :eadult, :ctotal, :atotal, :gst, :total,
                     :pmethod, :status, :hold, :channel
                 )'
             );
             $bStmt->execute([
                 'ref' => $refCode,
+                'guid' => $guestUserId,
+                'cmode' => $checkoutMode,
                 'eid' => $estate['id'],
                 'rtid' => $roomTypeId,
                 'rtname' => $roomTypeName,
@@ -419,9 +429,15 @@ final class BookingService
                 'gcity' => trim($input['guest_city'] ?? ''),
                 'idtype' => trim($input['id_proof_type'] ?? ''),
                 'req' => trim($input['special_requests'] ?? ''),
+                'diet' => trim((string) ($input['dietary_preference'] ?? '')) ?: null,
+                'occ' => trim((string) ($input['special_occasion'] ?? '')) ?: null,
+                'pickup' => !empty($input['pickup_drop_requested']) ? 1 : 0,
+                'exps' => json_encode($experiencesInput),
+                'addons' => json_encode($tariff['addons_lines']),
                 'base' => $tariff['base_room_total'],
                 'eadult' => $tariff['extra_adult_total'],
                 'ctotal' => $tariff['child_total'],
+                'atotal' => $tariff['addons_total'],
                 'gst' => $tariff['gst_amount'],
                 'total' => $tariff['total_amount'],
                 'pmethod' => $paymentMethod,
@@ -444,19 +460,32 @@ final class BookingService
                 ]);
             }
 
-            // 9. Record audit log
+            // 9. Record audit log & admin notification
             $pdo->prepare('INSERT INTO audit_logs (actor, action, target_ref, details, ip_address) VALUES (:actor, :act, :ref, :det, :ip)')
                 ->execute([
-                    'actor' => 'GUEST:' . trim($input['guest_phone']),
+                    'actor' => ($checkoutMode === 'ACCOUNT' ? 'ACCOUNT:' : 'GUEST:') . trim($input['guest_phone']),
                     'act' => 'BOOKING_CREATED',
                     'ref' => $refCode,
-                    'det' => "Created {$paymentMethod} hold for {$estate['name']} · {$roomSummary} ({$input['check_in']} to {$input['check_out']}), INR {$tariff['total_amount']}",
+                    'det' => "Created {$paymentMethod} hold ({$checkoutMode}) for {$estate['name']} · {$roomSummary} ({$input['check_in']} to {$input['check_out']}), INR {$tariff['total_amount']}",
                     'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
                 ]);
+
+            $pdo->prepare(
+                'INSERT INTO admin_notifications (type, title, message, booking_ref, estate_name, guest_name)
+                 VALUES (:type, :title, :msg, :ref, :ename, :gname)'
+            )->execute([
+                'type' => 'NEW_BOOKING',
+                'title' => "New {$checkoutMode} Hold · {$refCode}",
+                'msg' => trim($input['guest_name']) . " reserved {$roomSummary} at {$estate['name']} ({$input['check_in']} → {$input['check_out']}) · ₹" . number_format($tariff['total_amount']),
+                'ref' => $refCode,
+                'ename' => $estate['name'],
+                'gname' => trim($input['guest_name']),
+            ]);
 
             return [
                 'booking_id' => $bookingId,
                 'booking_ref' => $refCode,
+                'checkout_mode' => $checkoutMode,
                 'estate' => $estate,
                 'room_category' => $roomCategory,
                 'tariff' => $tariff,

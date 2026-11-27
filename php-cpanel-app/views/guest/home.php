@@ -95,7 +95,7 @@ ob_start();
       <div>
         <p style="font-size:0.85rem;color:var(--text-muted);margin:0 0 10px">Dooars Heritage Retreats · Mateli · Jainti · Chuapara</p>
         <h1 style="font-size:clamp(2.1rem,3.6vw,3.1rem);line-height:1.08;margin:0 0 14px">Heritage tea estate stays, booked direct with live room inventory.</h1>
-        <p style="color:var(--text-muted);font-size:0.98rem;margin:0 0 20px">Choose specific suites, heritage rooms, or plantation cottages across Mateli (6 units), Jainti (6 units), and Chuapara (8 units) with transparent MAP and All Meals tariffs, Razorpay checkout, or zero-fee direct UPI.</p>
+        <p style="color:var(--text-muted);font-size:0.98rem;margin:0 0 20px">Choose specific suites, heritage rooms, or plantation cottages across Mateli (7 units), Jainti (6 units), and Chuapara (8 units) with transparent MAP and All Meals tariffs, complimentary tea tourism experiences, Razorpay checkout, or zero-fee direct UPI / SBI transfer.</p>
         <a href="#estates" class="btn btn-primary">Explore Estates &amp; Rooms</a>
       </div>
       <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border)">
@@ -159,8 +159,29 @@ ob_start();
   <div class="container">
     <div class="grid-2" style="align-items:start">
       <div class="card">
-        <h2 style="font-size:1.75rem;margin:0 0 18px">Reservation Details</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+          <h2 style="font-size:1.75rem;margin:0">Reservation Details</h2>
+          <?php if (!empty($guestUser)): ?>
+            <span style="font-size:0.8rem;color:var(--accent);font-weight:600">Signed in: <?= htmlspecialchars($guestUser['full_name'], ENT_QUOTES, 'UTF-8') ?> · <a href="<?= $base ?>/account">My Account</a></span>
+          <?php else: ?>
+            <a href="<?= $base ?>/account" class="btn btn-outline" style="padding:6px 12px;font-size:0.8rem">Sign In / Sign Up for Self-Cancel</a>
+          <?php endif; ?>
+        </div>
         <form id="ntt-booking-form">
+          <div style="margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:0.84rem">
+            <label class="label" style="margin-bottom:6px">Checkout Mode</label>
+            <div style="display:flex;gap:14px;flex-wrap:wrap">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="radio" name="checkout_mode" value="GUEST" <?= empty($guestUser) ? 'checked' : '' ?> />
+                <span>Guest Checkout (Fast)</span>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="radio" name="checkout_mode" value="ACCOUNT" <?= !empty($guestUser) ? 'checked' : '' ?> />
+                <span>Link to Guest Account <?= !empty($guestUser) ? '(' . htmlspecialchars($guestUser['email'], ENT_QUOTES, 'UTF-8') . ')' : '(Sign in via Guest Account)' ?></span>
+              </label>
+            </div>
+          </div>
+
           <div style="margin-bottom:14px">
             <label class="label">Tea Estate</label>
             <select class="select" name="estate_slug">
@@ -183,7 +204,7 @@ ob_start();
             <div><label class="label">Rooms</label><input class="input" type="number" name="rooms_count" value="1" min="1" max="10" /></div>
             <div><label class="label">Adults</label><input class="input" type="number" name="adults" value="2" min="1" max="30" /></div>
             <div><label class="label">Child (5-12)</label><input class="input" type="number" name="children_5_12" value="0" min="0" max="20" /></div>
-            <div><label class="label">Kids (&lt;5 Free)</label><input class="input" type="number" name="children_under_5" value="0" min="0" max="20" /></div>
+            <div><label class="label">Kids (&lt;5 Max 1/rm)</label><input class="input" type="number" name="children_under_5" value="0" min="0" max="10" /></div>
           </div>
           <div style="margin-bottom:14px">
             <label class="label">Meal Plan</label>
@@ -192,23 +213,66 @@ ob_start();
               <option value="ALL_MEALS">All Meals Plan (Breakfast, Lunch &amp; Dinner)</option>
             </select>
           </div>
+
+          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px;background:var(--bg)">
+            <div style="font-weight:700;font-size:0.92rem;margin-bottom:8px">Tea Tourism Experiences (Introductory Offer · Complimentary)</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px;font-size:0.82rem;margin-bottom:12px">
+              <label><input type="checkbox" class="ntt-exp-cb" value="Guided Tea Garden Walk" checked /> Guided Tea Garden Walk (<s>₹300</s> Free)</label>
+              <label><input type="checkbox" class="ntt-exp-cb" value="Tea Factory Visit" checked /> Tea Factory Visit (<s>₹400</s> Free)</label>
+              <label><input type="checkbox" class="ntt-exp-cb" value="Tea Tasting Session" checked /> Tea Tasting Session (<s>₹350</s> Free)</label>
+              <label><input type="checkbox" class="ntt-exp-cb" value="Tea Plucking Experience" /> Tea Plucking Experience (<s>₹500</s> Free)</label>
+              <label><input type="checkbox" class="ntt-exp-cb" value="Complete Tea Experience" /> Complete Tea Experience (<s>₹1,000</s> Free)</label>
+            </div>
+
+            <div style="font-weight:700;font-size:0.92rem;margin:10px 0 8px">Additional Food &amp; Group / Day Activities</div>
+            <div class="grid-2" style="gap:10px;font-size:0.82rem">
+              <div><label class="label">Main Meal Lunch/Dinner (₹750/pax)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="40" value="0" data-addon-id="additional-main-meal" /></div>
+              <div><label class="label">Additional Breakfast (₹450/pax)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="40" value="0" data-addon-id="additional-breakfast" /></div>
+              <div><label class="label">Bonfire (₹2,500/group)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="10" value="0" data-addon-id="bonfire" /></div>
+              <div>
+                <label class="label">Cultural Programme (₹6,000–₹8,000)</label>
+                <div style="display:flex;gap:6px">
+                  <input class="input tabular ntt-addon-qty" type="number" min="0" max="5" value="0" data-addon-id="cultural-programme" style="width:72px" />
+                  <select class="select" id="ntt-cultural-tier">
+                    <option value="STANDARD">Standard ₹6,000</option>
+                    <option value="PREMIUM">Grand ₹8,000</option>
+                  </select>
+                </div>
+              </div>
+              <div><label class="label">Picnic / Day Visitor w/ Lunch (₹1,500/pax)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="40" value="0" data-addon-id="picnic-day-visitor" /></div>
+              <div><label class="label">Full Day Tea Tourism w/ Lunch (₹2,000/pax)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="40" value="0" data-addon-id="full-day-tea-tourism" /></div>
+              <div><label class="label">Bar-b-q (₹2,500 for 2 + ₹1,000/extra pax)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="30" value="0" data-addon-id="barbq-experience" placeholder="Total pax (0 or 2+)" /></div>
+              <div><label class="label">Chuapara Club (₹1,000 / 4 pax / 2 hrs)</label><input class="input tabular ntt-addon-qty" type="number" min="0" max="10" value="0" data-addon-id="chuapara-club-access" /></div>
+            </div>
+            <div style="margin-top:10px;font-size:0.82rem">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" name="pickup_drop_requested" value="1" />
+                <span>Request Pick-up &amp; Drop Transfer (additional charge as per actuals)</span>
+              </label>
+            </div>
+          </div>
+
           <div class="grid-2" style="gap:12px;margin-bottom:14px">
-            <div><label class="label">Primary Guest Name</label><input class="input" name="guest_name" required placeholder="Full name" /></div>
-            <div><label class="label">Phone / WhatsApp</label><input class="input" name="guest_phone" required placeholder="+91 98..." /></div>
+            <div><label class="label">Primary Guest Name</label><input class="input" name="guest_name" required value="<?= htmlspecialchars((string) ($guestUser['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Full name" /></div>
+            <div><label class="label">Phone / WhatsApp</label><input class="input" name="guest_phone" required value="<?= htmlspecialchars((string) ($guestUser['phone'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="+91 98..." /></div>
           </div>
           <div class="grid-2" style="gap:12px;margin-bottom:14px">
-            <div><label class="label">Email Address</label><input class="input" type="email" name="guest_email" required placeholder="guest@example.com" /></div>
-            <div><label class="label">City</label><input class="input" name="guest_city" placeholder="Kolkata" /></div>
+            <div><label class="label">Email Address</label><input class="input" type="email" name="guest_email" required value="<?= htmlspecialchars((string) ($guestUser['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="guest@example.com" /></div>
+            <div><label class="label">City</label><input class="input" name="guest_city" value="<?= htmlspecialchars((string) ($guestUser['city'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Kolkata" /></div>
+          </div>
+          <div class="grid-2" style="gap:12px;margin-bottom:14px">
+            <div><label class="label">Food Preferences / Allergies</label><input class="input" name="dietary_preference" placeholder="Vegetarian, Jain, nut allergy..." /></div>
+            <div><label class="label">Special Occasion (Pre-book)</label><input class="input" name="special_occasion" placeholder="Anniversary, birthday setup..." /></div>
           </div>
           <div style="margin-bottom:14px">
             <label class="label">Special Requests</label>
-            <textarea class="textarea" name="special_requests" rows="2" placeholder="Dietary preferences, arrival time, crib request..."></textarea>
+            <textarea class="textarea" name="special_requests" rows="2" placeholder="Arrival time, crib request, estate manager notes..."></textarea>
           </div>
           <div style="margin-bottom:18px">
             <label class="label">Payment Method</label>
             <select class="select" name="payment_method">
               <option value="RAZORPAY">Automated Payment Gateway (Razorpay — Cards, UPI, NetBanking · Instant Confirmation)</option>
-              <option value="MANUAL_UPI">Manual Direct UPI / QR Transfer (0% Gateway Fee · 30-Min Hold)</option>
+              <option value="MANUAL_UPI">Manual Direct UPI / SBI Bank Transfer (0% Gateway Fee · 30-Min Hold)</option>
             </select>
           </div>
           <button id="ntt-submit-booking" type="submit" class="btn btn-primary" style="width:100%">Reserve &amp; Proceed to Payment</button>
@@ -219,6 +283,9 @@ ob_start();
         <div class="card">
           <h3 style="font-size:1.35rem;margin:0 0 12px">Live Tariff Breakdown</h3>
           <div id="ntt-quote-summary">Calculating...</div>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:0.78rem;color:var(--text-muted)">
+            Cancellation Policy: <strong>7+ days: 100% refund</strong> · 48 hrs–7 days: 50% refund · Under 48 hrs / 12 hrs: Non-refundable.
+          </div>
         </div>
         <div id="availability" class="card">
           <h3 style="font-size:1.35rem;margin:0 0 12px">14-Day Estate Availability</h3>
@@ -227,7 +294,12 @@ ob_start();
         <div id="ntt-payment-step" class="card" style="display:none">
           <h3 style="font-size:1.35rem;margin:0 0 8px">Complete Payment · <span id="ntt-active-ref" class="tabular"></span></h3>
           <div id="ntt-upi-panel" style="display:none">
-            <p style="font-size:0.875rem;color:var(--text-muted)">Transfer <strong id="ntt-upi-amount" class="tabular"></strong> to UPI ID <strong id="ntt-upi-vpa" class="tabular"></strong> (<a id="ntt-upi-link" href="#">Open UPI App</a>) and submit your UTR below:</p>
+            <p style="font-size:0.875rem;color:var(--text-muted)">Transfer <strong id="ntt-upi-amount" class="tabular"></strong> to UPI ID <strong id="ntt-upi-vpa" class="tabular"></strong> (<a id="ntt-upi-link" href="#">Open UPI App</a>) or via NEFT/IMPS to our official SBI account:</p>
+            <div id="ntt-bank-box" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:0.8rem;margin-bottom:12px">
+              <div><strong>Beneficiary:</strong> <?= htmlspecialchars((string) ($settings['bank_beneficiary_name'] ?? 'Civil Engineers Enterprises Pvt. Ltd.'), ENT_QUOTES, 'UTF-8') ?></div>
+              <div class="tabular"><strong>A/C No:</strong> <?= htmlspecialchars((string) ($settings['bank_account_number'] ?? '40949914973'), ENT_QUOTES, 'UTF-8') ?> · <strong>IFSC:</strong> <?= htmlspecialchars((string) ($settings['bank_ifsc'] ?? 'SBIN0000001'), ENT_QUOTES, 'UTF-8') ?></div>
+              <div><strong>Bank:</strong> <?= htmlspecialchars((string) ($settings['bank_name'] ?? 'State Bank of India'), ENT_QUOTES, 'UTF-8') ?> — <?= htmlspecialchars((string) ($settings['bank_branch'] ?? 'Specialised Institutional Branch, Kolkata'), ENT_QUOTES, 'UTF-8') ?></div>
+            </div>
             <form id="ntt-upi-submit-form" enctype="multipart/form-data">
               <input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>" />
               <input type="hidden" id="ntt-upi-ref-input" name="booking_ref" />

@@ -59,6 +59,13 @@ export async function GET() {
   const next14Start = today;
   const next14End = addDaysIso(today, 14);
 
+  const unreadNotificationsCount = (db.adminNotifications || []).filter(
+    (n) => !n.isRead
+  ).length;
+  const cancellationAlertsCount = (db.adminNotifications || []).filter(
+    (n) => n.type === 'GUEST_CANCELLATION' && !n.isRead
+  ).length;
+
   return NextResponse.json({
     kpis: {
       today,
@@ -70,11 +77,14 @@ export async function GET() {
       manualUpiRevenue,
       monthlyOccupancyPct,
       totalBookings: db.bookings.length,
+      unreadNotificationsCount,
+      cancellationAlertsCount,
     },
     estates: db.estates,
     bookings: db.bookings,
     overrides: db.overrides,
     settings: db.settings,
+    notifications: (db.adminNotifications || []).slice(0, 50),
     auditLogs: db.auditLogs.slice(0, 40),
     window: { next14Start, next14End },
   });

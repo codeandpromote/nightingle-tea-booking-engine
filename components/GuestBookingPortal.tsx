@@ -20,11 +20,15 @@ import {
 import {
   addDaysIso,
   calculateBookingTariff,
+  COMPLIMENTARY_EXPERIENCES_CATALOG,
   formatInr,
   formatIsoDateUtc,
   type Booking,
+  type BookingAddOnSelection,
+  type CheckoutMode,
   type DailyAvailability,
   type Estate,
+  type GuestUserPublic,
   type MealPlan,
   type PaymentMethod,
   type RoomCategory,
@@ -33,12 +37,18 @@ import {
 } from '@/lib/booking-engine';
 import { DigitalReceiptCard } from './DigitalReceiptCard';
 import MmtSearchBar, { type SearchCriteria } from './MmtSearchBar';
+import AddOnsConfigurator from './AddOnsConfigurator';
+import BrochureExperiencesSection from './BrochureExperiencesSection';
 
 interface GuestBookingPortalProps {
   initialEstates: Estate[];
   initialCalendars: Record<string, DailyAvailability[]>;
   initialSearchSummaries: Record<string, StaySearchSummary>;
   initialSettings: SystemSettings;
+  guestUser?: GuestUserPublic | null;
+  guestToken?: string | null;
+  onGuestAuthSuccess?: (user: GuestUserPublic, token: string) => void;
+  onOpenAccount?: () => void;
   onBookingCreated?: () => void;
   bookingSectionRef?: React.RefObject<HTMLElement | null>;
 }
@@ -48,6 +58,10 @@ export default function GuestBookingPortal({
   initialCalendars,
   initialSearchSummaries,
   initialSettings,
+  guestUser,
+  guestToken,
+  onGuestAuthSuccess,
+  onOpenAccount,
   onBookingCreated,
   bookingSectionRef,
 }: GuestBookingPortalProps) {
@@ -121,12 +135,30 @@ export default function GuestBookingPortal({
     return 'PORTAL';
   });
 
-  const [guestName, setGuestName] = React.useState('');
-  const [guestPhone, setGuestPhone] = React.useState('');
-  const [guestEmail, setGuestEmail] = React.useState('');
-  const [guestCity, setGuestCity] = React.useState('');
+  const [checkoutMode, setCheckoutMode] = React.useState<CheckoutMode>(
+    guestUser ? 'ACCOUNT' : 'GUEST'
+  );
+  const [inlineAuthTab, setInlineAuthTab] = React.useState<'LOGIN' | 'SIGNUP'>('LOGIN');
+  const [inlineAuthEmail, setInlineAuthEmail] = React.useState('');
+  const [inlineAuthPassword, setInlineAuthPassword] = React.useState('');
+  const [inlineAuthName, setInlineAuthName] = React.useState('');
+  const [inlineAuthPhone, setInlineAuthPhone] = React.useState('');
+  const [inlineAuthBusy, setInlineAuthBusy] = React.useState(false);
+  const [inlineAuthErr, setInlineAuthErr] = React.useState<string | null>(null);
+
+  const [guestName, setGuestName] = React.useState(guestUser?.name || '');
+  const [guestPhone, setGuestPhone] = React.useState(guestUser?.phone || '');
+  const [guestEmail, setGuestEmail] = React.useState(guestUser?.email || '');
+  const [guestCity, setGuestCity] = React.useState(guestUser?.city || '');
   const [idProofType, setIdProofType] = React.useState('Aadhaar');
   const [specialRequests, setSpecialRequests] = React.useState('');
+  const [dietaryPreference, setDietaryPreference] = React.useState('');
+  const [specialOccasion, setSpecialOccasion] = React.useState('');
+  const [pickupDropRequested, setPickupDropRequested] = React.useState(false);
+  const [selectedExperiences, setSelectedExperiences] = React.useState<string[]>([]);
+  const [addOnSelections, setAddOnSelections] = React.useState<
+    Record<string, BookingAddOnSelection>
+  >({});
 
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -206,6 +238,11 @@ export default function GuestBookingPortal({
     [calendars, selectedEstate?.slug]
   );
 
+  const activeAddOnsList = React.useMemo(
+    () => Object.values(addOnSelections).filter((a) => a.quantity > 0),
+    [addOnSelections]
+  );
+
   // Build local overrides map from calendar days for live client quote
   const tariffResult = React.useMemo(() => {
     if (!selectedEstate) return { tariff: null, error: 'No estate selected.' };
@@ -236,6 +273,7 @@ export default function GuestBookingPortal({
         mealPlan,
         overrides: ovFromCal,
         gstPercentage: settings.gstPercentage,
+        addOns: activeAddOnsList,
       });
       return { tariff, error: null };
     } catch (err) {
@@ -256,7 +294,71 @@ export default function GuestBookingPortal({
     childrenUnder5,
     mealPlan,
     settings.gstPercentage,
+    activeAddOnsList,
   ]);
+
+  const handleToggleExperience = (id: string) => {
+    setSelectedExperiences((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleUpdateAddOn = (
+    id: string,
+    quantity: number,
+    variant?: 'STANDARD' | 'GRAND'
+  ) => {
+    setAddOnSelections((prev) => {
+      if (quantity <= 0) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return {
+        ...prev,
+        [id]: {
+          id,
+          quantity,
+          variant: variant ?? prev[id]?.variant ?? 'STANDARD',
+        },
+      };
+    });
+  };
+
+  const handleInlineAuth = async () => {
+    setInlineAuthErr(null);
+    setInlineAuthBusy(true);
+    try {
+      const res = await fetch('/api/guest/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: inlineAuthTab,
+          email: inlineAuthEmail,
+          password: inlineAuthPassword,
+          name: inlineAuthName,
+          phone: inlineAuthPhone,
+          city: guestCity,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setInlineAuthErr(json.error || 'Authentication failed.');
+        return;
+      }
+      setInlineAuthPassword('');
+      setCheckoutMode('ACCOUNT');
+      if (json.user?.name) setGuestName(json.user.name);
+      if (json.user?.phone) setGuestPhone(json.user.phone);
+      if (json.user?.email) setGuestEmail(json.user.email);
+      if (json.user?.city) setGuestCity(json.user.city);
+      onGuestAuthSuccess?.(json.user, json.token);
+    } catch {
+      setInlineAuthErr('Network error during sign in.');
+    } finally {
+      setInlineAuthBusy(false);
+    }
+  };
 
   const handleMmtSearch = async () => {
     setSearching(true);
@@ -308,9 +410,13 @@ export default function GuestBookingPortal({
 
     setSubmitting(true);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (checkoutMode === 'ACCOUNT' && guestToken) {
+        headers.Authorization = `Bearer ${guestToken}`;
+      }
       const res = await fetch('/api/bookings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           estateSlug: selectedEstate.slug,
           roomTypeId: selectedRoomCategory?.id,
@@ -328,6 +434,11 @@ export default function GuestBookingPortal({
           guestCity,
           idProofType,
           specialRequests,
+          dietaryPreference,
+          specialOccasion,
+          pickupDropRequested,
+          complimentaryExperiences: selectedExperiences,
+          addOns: activeAddOnsList,
           sourceChannel,
         }),
       });
@@ -1069,15 +1180,179 @@ export default function GuestBookingPortal({
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-semibold text-[#141C17]">
-                          All Meals Plan (B / L / D)
+                          All Meals Plan (3 Major Meals + Tea/Snacks)
                         </span>
                         <Utensils className="h-4 w-4 text-[#1B4332]" />
                       </div>
                       <div className="mt-1 font-[family-name:var(--font-mono)] text-xs text-[#556159]">
-                        {formatInr(selectedEstate?.allMealsBaseRate || 12000)} / night (Double Occupancy)
+                        {formatInr(selectedRoomCategory?.allMealsRate || selectedEstate?.allMealsBaseRate || 12000)} / night (Double Occupancy)
                       </div>
                     </button>
                   </div>
+                </div>
+
+                {/* Brochure Tea Tourism Experiences, Additional Food, Group Activities & Preferences */}
+                <AddOnsConfigurator
+                  selectedExperiences={selectedExperiences}
+                  onToggleExperience={handleToggleExperience}
+                  addOnSelections={addOnSelections}
+                  onUpdateAddOn={handleUpdateAddOn}
+                  pickupDropRequested={pickupDropRequested}
+                  onTogglePickupDrop={setPickupDropRequested}
+                  dietaryPreference={dietaryPreference}
+                  onChangeDietary={setDietaryPreference}
+                  specialOccasion={specialOccasion}
+                  onChangeOccasion={setSpecialOccasion}
+                />
+
+                {/* Checkout Mode: Guest Checkout vs Signed-In Account */}
+                <div className="pt-3 border-t border-[#E4E4E0] space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#556159]">
+                      Checkout Mode
+                    </span>
+                    <span className="text-[11px] text-[#556159]">
+                      Account holders can manage &amp; cancel bookings online with instant policy refund calculation
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutMode('GUEST')}
+                      className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+                        checkoutMode === 'GUEST'
+                          ? 'border-[#1B4332] bg-[#F2F4F0]'
+                          : 'border-[#E4E4E0] bg-white hover:bg-[#FAFAF8]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-[#141C17]">
+                        Continue as Guest (Fast Checkout)
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#556159]">
+                        Book immediately without creating an account. Track anytime with Booking Ref ID.
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutMode('ACCOUNT')}
+                      className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+                        checkoutMode === 'ACCOUNT'
+                          ? 'border-[#1B4332] bg-[#F2F4F0]'
+                          : 'border-[#E4E4E0] bg-white hover:bg-[#FAFAF8]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-[#141C17]">
+                        {guestUser ? `Signed In as ${guestUser.name}` : 'Sign In / Sign Up Account'}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#556159]">
+                        {guestUser
+                          ? 'Booking will be linked to My Account for self-service cancellation & receipts.'
+                          : 'Link reservation to your account to cancel online under our refund policy.'}
+                      </div>
+                    </button>
+                  </div>
+
+                  {checkoutMode === 'ACCOUNT' && !guestUser && (
+                    <div className="rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex gap-1 rounded-md bg-[#E4E4E0]/60 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInlineAuthTab('LOGIN');
+                              setInlineAuthErr(null);
+                            }}
+                            className={`rounded px-2.5 py-1 font-semibold cursor-pointer ${
+                              inlineAuthTab === 'LOGIN'
+                                ? 'bg-white text-[#141C17]'
+                                : 'text-[#556159]'
+                            }`}
+                          >
+                            Sign In
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInlineAuthTab('SIGNUP');
+                              setInlineAuthErr(null);
+                            }}
+                            className={`rounded px-2.5 py-1 font-semibold cursor-pointer ${
+                              inlineAuthTab === 'SIGNUP'
+                                ? 'bg-white text-[#141C17]'
+                                : 'text-[#556159]'
+                            }`}
+                          >
+                            Create Account
+                          </button>
+                        </div>
+                        {onOpenAccount && (
+                          <button
+                            type="button"
+                            onClick={onOpenAccount}
+                            className="text-[11px] font-semibold text-[#1B4332] underline cursor-pointer"
+                          >
+                            Open Full Account Page
+                          </button>
+                        )}
+                      </div>
+
+                      {inlineAuthTab === 'SIGNUP' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <input
+                            type="text"
+                            aria-label="Account full name"
+                            value={inlineAuthName}
+                            onChange={(e) => setInlineAuthName(e.target.value)}
+                            placeholder="Full Name"
+                            className="rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs"
+                          />
+                          <input
+                            type="tel"
+                            aria-label="Account phone"
+                            value={inlineAuthPhone}
+                            onChange={(e) => setInlineAuthPhone(e.target.value)}
+                            placeholder="Phone / WhatsApp"
+                            className="rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs font-[family-name:var(--font-mono)]"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <input
+                          type="email"
+                          aria-label="Account email"
+                          value={inlineAuthEmail}
+                          onChange={(e) => setInlineAuthEmail(e.target.value)}
+                          placeholder="Email address"
+                          className="rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="password"
+                          aria-label="Account password"
+                          value={inlineAuthPassword}
+                          onChange={(e) => setInlineAuthPassword(e.target.value)}
+                          placeholder="Password (min 6 chars)"
+                          className="rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={inlineAuthBusy}
+                          onClick={handleInlineAuth}
+                          className="rounded-lg bg-[#1B4332] px-3 py-2 text-xs font-semibold text-white hover:bg-[#143326] disabled:opacity-60 cursor-pointer"
+                        >
+                          {inlineAuthBusy
+                            ? 'Authenticating...'
+                            : inlineAuthTab === 'LOGIN'
+                              ? 'Sign In & Link'
+                              : 'Sign Up & Link'}
+                        </button>
+                      </div>
+
+                      {inlineAuthErr && (
+                        <p className="text-xs text-[#991B1B]">{inlineAuthErr}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Primary Visitor Information */}
@@ -1300,9 +1575,40 @@ export default function GuestBookingPortal({
                         </span>
                       </div>
                       <div className="flex justify-between text-[#556159]">
-                        <span>Children Below 5 Yrs ({childrenUnder5})</span>
-                        <span>Complimentary</span>
+                        <span>Children Below 5 Yrs ({childrenUnder5} · max 1/room)</span>
+                        <span className="text-[#166534] font-medium">Complimentary</span>
                       </div>
+                      {selectedExperiences.length > 0 && (
+                        <div className="flex justify-between text-[#556159]">
+                          <span>
+                            Tea Tourism Experiences ({selectedExperiences.length} selected)
+                          </span>
+                          <span className="text-[#166534] font-medium">Complimentary</span>
+                        </div>
+                      )}
+                      {tariffResult.tariff.addOnsBreakdown.length > 0 && (
+                        <div className="border-t border-[#F2F4F0] pt-2 space-y-1.5">
+                          <div className="text-xs font-semibold text-[#141C17]">
+                            Selected Food &amp; Activities
+                          </div>
+                          {tariffResult.tariff.addOnsBreakdown.map((line) => (
+                            <div key={line.id} className="flex justify-between text-xs">
+                              <span className="text-[#556159] pr-2">
+                                {line.name} ({line.unitDescription})
+                              </span>
+                              <span className="font-[family-name:var(--font-mono)] font-medium shrink-0">
+                                {formatInr(line.lineTotal)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {pickupDropRequested && (
+                        <div className="flex justify-between text-xs text-[#556159]">
+                          <span>Pick-up &amp; Drop Request</span>
+                          <span>Billed as per actual</span>
+                        </div>
+                      )}
                       {tariffResult.tariff.gstAmount > 0 && (
                         <div className="flex justify-between">
                           <span className="text-[#556159]">
@@ -1320,6 +1626,17 @@ export default function GuestBookingPortal({
                       <span className="font-[family-name:var(--font-mono)] text-2xl font-bold text-[#1B4332]">
                         {formatInr(tariffResult.tariff.totalAmount)}
                       </span>
+                    </div>
+
+                    <div className="border-t border-[#F2F4F0] pt-2.5 text-[11px] text-[#556159] space-y-0.5">
+                      <div>
+                        <strong>Cancellation Policy:</strong> 7+ days: 100% refund · 48h–7d: 50% refund · &lt;48h / 12h: Non-refundable.
+                      </div>
+                      {COMPLIMENTARY_EXPERIENCES_CATALOG.length > 0 && (
+                        <div>
+                          Includes welcome drink, verandah morning tea &amp; estate safety guidance.
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1392,12 +1709,30 @@ export default function GuestBookingPortal({
                         </div>
                       </div>
 
+                      {settings.bankDetails && (
+                        <div className="rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] p-3 text-[11px] space-y-1">
+                          <div className="font-semibold text-[#141C17]">
+                            Or Transfer via NEFT / RTGS / IMPS (Beneficiary Details)
+                          </div>
+                          <div className="text-[#556159]">
+                            <strong>A/C Name:</strong> {settings.bankDetails.accountName}
+                          </div>
+                          <div className="text-[#556159] font-[family-name:var(--font-mono)]">
+                            <strong>A/C No:</strong> {settings.bankDetails.accountNumber} ·{' '}
+                            <strong>IFSC:</strong> {settings.bankDetails.ifscCode}
+                          </div>
+                          <div className="text-[#556159]">
+                            {settings.bankDetails.bankName} — {settings.bankDetails.branchName}
+                          </div>
+                        </div>
+                      )}
+
                       <div>
                         <label
                           htmlFor="upi-utr-input"
                           className="block text-xs font-semibold text-[#556159] mb-1.5"
                         >
-                          12-Digit UTR / Transaction Reference Number
+                          12-Digit UTR / Bank Transaction Reference Number
                         </label>
                         <input
                           id="upi-utr-input"
@@ -1469,6 +1804,17 @@ export default function GuestBookingPortal({
           </div>
         )}
       </section>
+
+      {/* Complete Official Brochure Schedule, Experiences, Rules, Cancellation Policy & Bank Details */}
+      <BrochureExperiencesSection
+        settings={settings}
+        onScrollToReserve={() =>
+          bookingSectionRef?.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          })
+        }
+      />
 
       {/* Razorpay Interactive Checkout Dialog */}
       {rzpOpen && activeHold && (

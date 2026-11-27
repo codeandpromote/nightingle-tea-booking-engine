@@ -34,6 +34,7 @@ final class HomeController
             'settings' => $settings,
             'selectedEstate' => $selectedEstate,
             'searchSummaries' => $searchSummaries,
+            'guestUser' => GuestAuthController::currentGuest(),
             'csrfToken' => Csrf::token(),
         ]);
     }
@@ -96,6 +97,8 @@ final class HomeController
         $cu5 = max(0, (int) ($_GET['children_under_5'] ?? 0));
         $plan = trim((string) ($_GET['meal_plan'] ?? 'MAP'));
         $roomTypeId = (int) ($_GET['room_type_id'] ?? 0);
+        $addOnsRaw = trim((string) ($_GET['addons'] ?? ''));
+        $addOns = $addOnsRaw !== '' ? (json_decode($addOnsRaw, true) ?: []) : [];
 
         try {
             $estates = $this->getCachedEstates();
@@ -133,7 +136,7 @@ final class HomeController
             $settings = $this->getCachedSettings();
             $gstPct = (float) ($settings['gst_percentage'] ?? 0);
 
-            $tariff = TariffService::calculate($estate, $checkIn, $checkOut, $rooms, $adults, $c5, $cu5, $plan, $overrides, $gstPct, $roomCategory);
+            $tariff = TariffService::calculate($estate, $checkIn, $checkOut, $rooms, $adults, $c5, $cu5, $plan, $overrides, $gstPct, $roomCategory, is_array($addOns) ? $addOns : []);
             Response::json(['tariff' => $tariff, 'room_category' => $roomCategory]);
         } catch (Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);

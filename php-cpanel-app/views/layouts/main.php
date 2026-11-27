@@ -23,6 +23,7 @@ $title = htmlspecialchars((string) ($pageTitle ?? 'Nightingale Tea Tourism · Es
         <a href="<?= $base ?>/#estates">Estates</a>
         <a href="<?= $base ?>/#availability">Availability</a>
         <a href="<?= $base ?>/#track">Track Booking</a>
+        <a href="<?= $base ?>/account">Guest Account</a>
         <a href="<?= $base ?>/admin">Admin Console</a>
         <a href="<?= htmlspecialchars((string) ($config['primary_domain'] ?? 'https://nightingaletea.com'), ENT_QUOTES, 'UTF-8') ?>">Main Website</a>
       </nav>

@@ -3,24 +3,27 @@
 import React from 'react';
 import { Menu, X } from 'lucide-react';
 
-export type AppSection = 'booking' | 'track' | 'admin' | 'php-kit';
+export type AppSection = 'booking' | 'account' | 'track' | 'admin' | 'php-kit';
 
 interface TopNavbarProps {
   activeSection: AppSection;
   onNavigate: (section: AppSection) => void;
   onBookNow: () => void;
   pendingCount?: number;
+  guestName?: string | null;
 }
 
 export default function TopNavbar({
   activeSection,
   onNavigate,
   onBookNow,
+  guestName,
 }: TopNavbarProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const navItems: { id: AppSection; label: string }[] = [
     { id: 'booking', label: 'Estates & Rates' },
+    { id: 'account', label: guestName ? `My Account (${guestName.split(' ')[0]})` : 'Guest Sign In' },
     { id: 'track', label: 'Track Booking' },
     { id: 'admin', label: 'Admin Console' },
     { id: 'php-kit', label: 'PHP cPanel Kit' },
@@ -33,7 +36,7 @@ export default function TopNavbar({
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-[#E4E4E0] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-4 sm:px-6">
         <a
           href="#top"
           onClick={(e) => {
@@ -47,7 +50,7 @@ export default function TopNavbar({
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7"
+          className="hidden md:flex items-center gap-6"
         >
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
@@ -66,14 +69,6 @@ export default function TopNavbar({
               </button>
             );
           })}
-          <a
-            href="https://nightingaletea.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-[#556159] hover:text-[#141C17] transition-colors whitespace-nowrap shrink-0"
-          >
-            Main Site
-          </a>
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">

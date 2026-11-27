@@ -4,11 +4,13 @@ import React from 'react';
 import type {
   DailyAvailability,
   Estate,
+  GuestUserPublic,
   StaySearchSummary,
   SystemSettings,
 } from '@/lib/booking-engine';
 import TopNavbar, { type AppSection } from './TopNavbar';
 import GuestBookingPortal from './GuestBookingPortal';
+import GuestAccountPortal from './GuestAccountPortal';
 import { TrackBookingSection } from './DigitalReceiptCard';
 import AdminConsole from './AdminConsole';
 import PhpCpanelKit from './PhpCpanelKit';
@@ -30,6 +32,8 @@ export default function NightingalePortalShell({
 }: NightingalePortalShellProps) {
   const [activeSection, setActiveSection] = React.useState<AppSection>('booking');
   const [pendingCount, setPendingCount] = React.useState<number>(initialPendingCount);
+  const [guestUser, setGuestUser] = React.useState<GuestUserPublic | null>(null);
+  const [guestToken, setGuestToken] = React.useState<string | null>(null);
   const bookingSectionRef = React.useRef<HTMLElement | null>(null);
 
   const syncPendingCount = React.useCallback(async () => {
@@ -52,6 +56,16 @@ export default function NightingalePortalShell({
     }, 60);
   };
 
+  const handleGuestAuthSuccess = (user: GuestUserPublic, token: string) => {
+    setGuestUser(user);
+    setGuestToken(token);
+  };
+
+  const handleGuestLogout = () => {
+    setGuestUser(null);
+    setGuestToken(null);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAFAF8]">
       <TopNavbar
@@ -59,6 +73,7 @@ export default function NightingalePortalShell({
         onNavigate={setActiveSection}
         onBookNow={handleBookNow}
         pendingCount={pendingCount}
+        guestName={guestUser?.name || null}
       />
 
       <main className="flex-1">
@@ -68,8 +83,23 @@ export default function NightingalePortalShell({
             initialCalendars={initialCalendars}
             initialSearchSummaries={initialSearchSummaries}
             initialSettings={initialSettings}
+            guestUser={guestUser}
+            guestToken={guestToken}
+            onGuestAuthSuccess={handleGuestAuthSuccess}
+            onOpenAccount={() => setActiveSection('account')}
             onBookingCreated={syncPendingCount}
             bookingSectionRef={bookingSectionRef}
+          />
+        )}
+
+        {activeSection === 'account' && (
+          <GuestAccountPortal
+            guestUser={guestUser}
+            guestToken={guestToken}
+            onAuthSuccess={handleGuestAuthSuccess}
+            onLogout={handleGuestLogout}
+            onBookingChanged={syncPendingCount}
+            onStartNewBooking={handleBookNow}
           />
         )}
 
@@ -83,20 +113,29 @@ export default function NightingalePortalShell({
       </main>
 
       <footer className="no-print border-t border-[#E4E4E0] bg-white py-8">
-        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#556159]">
-          <div>
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs text-[#556159]">
+          <div className="leading-relaxed">
             <span className="font-semibold text-[#141C17]">Nightingale Tea Tourism</span>
-            {' · '}11, Shakespeare Sarani, Kolkata 700071{' · '}Dooars Heritage Stays
+            {' · '}A unit of Civil Engineers Enterprises Pvt. Ltd.{' · '}Kolkata &amp; Dooars Heritage Stays
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <span>{initialSettings.supportPhone}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 shrink-0">
+            <span className="whitespace-nowrap">{initialSettings.supportPhone}</span>
             <span aria-hidden="true">·</span>
-            <span>{initialSettings.supportEmail}</span>
+            <span className="whitespace-nowrap">{initialSettings.supportEmail}</span>
+            <span aria-hidden="true">·</span>
+            <a
+              href="https://nightingaletea.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[#1B4332] whitespace-nowrap"
+            >
+              nightingaletea.com
+            </a>
             <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setActiveSection('php-kit')}
-              className="underline hover:text-[#1B4332] cursor-pointer"
+              className="underline hover:text-[#1B4332] cursor-pointer whitespace-nowrap"
             >
               cPanel PHP Deployment Kit
             </button>
